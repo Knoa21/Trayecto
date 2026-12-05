@@ -601,11 +601,14 @@ body { padding-top: env(safe-area-inset-top, 0px); }
   function vConversar() {
     var h = '<span class="eyebrow">Conversar · por voz en Claude</span><h1>¿De qué hablamos hoy?</h1>' + goalNote("c") + '<div class="stack">';
     B.scenes.forEach(function (s, k) { h += '<button class="chip' + (k === S.scene ? " on" : "") + '" data-act="scene" data-k="' + k + '" aria-pressed="' + (k === S.scene) + '"><span>' + esc(s.title) + "</span><small>" + esc(s.who) + "</small></button>"; });
-    h += '</div><div class="card"><h3>1. Copia el escenario</h3><label for="scene-text">Texto para pegar en Claude</label><textarea id="scene-text" rows="4" readonly>' + esc(sceneText()) + '</textarea>' +
-      '<button class="btn-soft btn-block" data-act="copy" data-src="scene-text">Copiar escenario</button>' +
-      '<h3>2. Conversa por voz</h3><p class="muted">Abre tu proyecto "Tutor de inglés" en Claude, pega el texto en un chat nuevo y activa el modo de voz. Dura unos 15 minutos: el personaje cierra la charla de forma natural y te da el resumen. Si quieres terminar antes, di "finish".</p>' +
-      '<a class="btn btn-primary btn-block" href="https://claude.ai/projects" target="_blank" rel="noopener">Abrir Claude</a></div>';
-    h += '<div class="card"><h3>3. Pega el resumen de errores</h3><label for="paste">El texto que empieza con "RESUMEN DE CONVERSACIÓN"</label><textarea id="paste" rows="6" placeholder="Pega aquí el resumen del tutor"></textarea><button class="btn-primary btn-block" data-act="save-summary">Guardar errores</button>' +
+    var tUrl = (S.state && S.state.tutorUrl) || "";
+    h += '</div><div class="card"><h3>1. Copia y abre el tutor</h3><textarea id="scene-text" rows="3" readonly>' + esc(sceneText()) + '</textarea>' +
+      '<a class="btn btn-primary btn-block" data-act="go-tutor" href="' + esc(tUrl || "https://claude.ai/projects") + '" target="_blank" rel="noopener">Copiar escenario y abrir Claude</a>' +
+      '<p class="muted small">En Claude: pega el texto en un chat nuevo y activa el modo de voz. Dura unos 15 minutos y al final el tutor te da el resumen. Si quieres terminar antes, di "finish". Cuando llegue el resumen, cópialo y vuelve aquí.</p>' +
+      (tUrl ? '<button class="btn-dark" style="min-height:36px;padding:6px 12px;font-size:13px;align-self:flex-start" data-act="tutor-url-del">Cambiar enlace del tutor</button>'
+        : '<details><summary>Abrir directo tu proyecto "Tutor de inglés"</summary><div class="stack"><p class="muted small">En Claude abre tu proyecto, toca Compartir o los tres puntos y copia el enlace. Pégalo aquí una vez y el botón te llevará directo.</p><input id="tutor-url" type="text" placeholder="https://claude.ai/project/…"><button class="btn-soft btn-block" data-act="tutor-url-save">Guardar enlace</button></div></details>') + "</div>";
+    h += '<div class="card"><h3>2. Guarda tus errores</h3><button class="btn-primary btn-block" data-act="paste-summary">Pegar resumen y guardar</button>' +
+      '<details><summary>Pegarlo a mano</summary><div class="stack"><label for="paste">El texto que empieza con "RESUMEN DE CONVERSACIÓN"</label><textarea id="paste" rows="6" placeholder="Pega aquí el resumen del tutor"></textarea><button class="btn-soft btn-block" data-act="save-summary">Guardar errores</button></div></details>' +
       (S.pasteMsg ? '<p class="small muted">' + esc(S.pasteMsg) + "</p>" : "") + "</div>";
     h += vMinuto();
     h += '<details><summary>¿Primera vez? Instrucciones para crear el tutor</summary><div class="stack"><p class="muted">En claude.ai crea un proyecto llamado "Tutor de inglés" y pega esto en sus instrucciones.</p><textarea id="tutor-text" rows="8" readonly>' + esc(TUTOR) + '</textarea><button class="btn-soft btn-block" data-act="copy" data-src="tutor-text">Copiar instrucciones</button></div></details>';
@@ -665,6 +668,18 @@ body { padding-top: env(safe-area-inset-top, 0px); }
     });
   }
 
+  function saveSummary(txt) {
+      var parsed = parseSummary(txt);
+      if (!parsed.items.length) { S.pasteMsg = "No encontré errores en lo copiado. Revisa que hayas copiado el resumen que empieza con \"RESUMEN DE CONVERSACIÓN\"."; render(); return; }
+      var doc = { date: today(), ts: Date.now(), scenario: parsed.scenario || B.scenes[S.scene].title, items: parsed.items };
+      S.convs.unshift(doc);
+      if (db) db.collection("convs").add(doc).catch(onDbError);
+      day().c++;
+      touchStreak(); saveState();
+      var pa = document.getElementById("paste"); if (pa) pa.value = "";
+      S.pasteMsg = "Guardé " + parsed.items.length + " errores. Ya aparecen en Progreso y Repaso.";
+      render();
+  }
   function parseSummary(txt) {
     var items = [];
     var scen = (txt.match(/Escenario:\s*(.+)/i) || [])[1] || "";
@@ -1068,19 +1083,28 @@ body { padding-top: env(safe-area-inset-top, 0px); }
         navigator.clipboard.writeText(src.value).then(function () { done("Copiado"); }, function () { src.focus(); src.select(); done("Texto seleccionado: cópialo"); });
       } catch (err) { src.focus(); src.select(); done("Texto seleccionado: cópialo"); }
     }
-    else if (act === "save-summary") {
-      var txt = document.getElementById("paste").value || "";
-      var parsed = parseSummary(txt);
-      if (!parsed.items.length) { S.pasteMsg = "No encontré errores en ese texto. Revisa que sea el resumen que empieza con \"RESUMEN DE CONVERSACIÓN\"."; render(); return; }
-      var doc = { date: today(), ts: Date.now(), scenario: parsed.scenario || B.scenes[S.scene].title, items: parsed.items };
-      S.convs.unshift(doc);
-      if (db) db.collection("convs").add(doc).catch(onDbError);
-      day().c++;
-      touchStreak(); saveState();
-      document.getElementById("paste").value = "";
-      S.pasteMsg = "Guardé " + parsed.items.length + " errores. Ya aparecen en Progreso" + (S.sample ? " y puedes crear ejercicios sobre ellos." : ".");
-      render();
+    else if (act === "go-tutor") {
+      var stx = sceneText();
+      try { navigator.clipboard.writeText(stx).catch(function () {}); } catch (er) {}
+      el.textContent = "Copiado, abriendo Claude…"; setTimeout(function () { render(); }, 2500);
+      return;
     }
+    else if (act === "tutor-url-save") {
+      var tu = (document.getElementById("tutor-url").value || "").trim();
+      if (!/^https:\/\/claude\.ai\//.test(tu)) { S.pasteMsg = "Ese enlace no es de claude.ai. Debe empezar con https://claude.ai/"; render(); return; }
+      S.state.tutorUrl = tu.slice(0, 300); saveState(); S.pasteMsg = ""; render();
+    }
+    else if (act === "tutor-url-del") { delete S.state.tutorUrl; saveState(); render(); }
+    else if (act === "paste-summary") {
+      var fail = function () { S.pasteMsg = "No pude leer lo copiado. Usa \"Pegarlo a mano\"."; render(); };
+      try {
+        navigator.clipboard.readText().then(function (t) {
+          var pa = document.getElementById("paste"); if (pa) pa.value = t || "";
+          saveSummary(t || "");
+        }, fail);
+      } catch (er) { fail(); }
+    }
+    else if (act === "save-summary") { saveSummary(document.getElementById("paste").value || ""); }
     else if (act === "generate") { generate(); }
     else if (act === "clear-custom") {
       var olds = S.custom.slice(); S.custom = [];
