@@ -1093,7 +1093,7 @@ nav.tabs a.on svg { color: var(--tc); stroke-width: 2.4; }
     var L = LINES[v], keys = ["practicar", "oido", "conversar", "repaso", "progreso"], here = keys.indexOf(v);
     var nd = v === "inicio" ? 4 : 5, dots = "";
     for (var i = 0; i < nd; i++) dots += '<i class="' + (v !== "inicio" && i === here ? "here" : "") + '"></i>';
-    return '<div class="in"><div class="tag"><span class="badge">' + L.b + '</span><span>' + (v === "inicio" ? "Línea Trayecto" : "Línea " + L.b + "\u00a0\u00a0·\u00a0\u00a0" + L.n) + (sub ? '<span class="sub">\u00a0\u00a0·\u00a0\u00a0' + esc(sub) + "</span>" : "") + "</span></div>" + (h1 || "") + (extra || "") + '</div><div class="dots">' + dots + "</div>";
+    return '<div class="in"><div class="tag"><span class="badge">' + (v === "inicio" ? '<svg viewBox="8 4 56 58" width="22" height="22" aria-hidden="true"><path d="M12 17a9 9 0 0 1 9-9h30a9 9 0 0 1 9 9v22a9 9 0 0 1-9 9H33l-12 11v-11a9 9 0 0 1-9-9z" fill="#14995A"/><path d="M20 28h32" stroke="#fff" stroke-width="6" stroke-linecap="round"/><circle cx="36" cy="28" r="6.5" fill="#14995A" stroke="#F2A900" stroke-width="4"/></svg>' : L.b) + '</span><span>' + (v === "inicio" ? "Línea Trayecto" : "Línea " + L.b + "\u00a0\u00a0·\u00a0\u00a0" + L.n) + (sub ? '<span class="sub">\u00a0\u00a0·\u00a0\u00a0' + esc(sub) + "</span>" : "") + "</span></div>" + (h1 || "") + (extra || "") + '</div><div class="dots">' + dots + "</div>";
   }
   function inicioBand() {
     var d = new Date(), st = S.state, p = st.placement;
