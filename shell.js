@@ -20,7 +20,7 @@
   function showGate(msg) {
     if (!gate) return;
     gate.hidden = false;
-    gate.innerHTML = '<div class="gate-in"><div class="gate-logo">T</div><h1>Trayecto</h1><p class="muted">Tu inglés, en el camino.</p>' +
+    gate.innerHTML = '<div class="gate-in"><svg class="gate-logo" viewBox="0 0 72 72" aria-hidden="true"><rect width="72" height="72" rx="18" fill="#1F6FEB"/><path d="M14 26h44" stroke="#fff" stroke-width="8" stroke-linecap="round"/><path d="M36 26v32" stroke="#E8A400" stroke-width="8" stroke-linecap="round"/><circle cx="36" cy="26" r="7.5" fill="#1F6FEB" stroke="#fff" stroke-width="4"/></svg><h1>Trayecto</h1><p class="muted">Tu inglés, estación por estación.</p>' +
       (CFG ? '<button class="btn-primary btn-block" id="gate-login">Entrar con Google</button>' : '<p class="note-warn">Falta configurar Firebase (config.js).</p>') +
       (msg ? '<p class="small muted">' + esc(msg) + "</p>" : "") + "</div>";
     var b = document.getElementById("gate-login");

@@ -3,34 +3,37 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0F1115">
+<meta name="theme-color" content="#F2F4F7">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <title>Trayecto</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@600;700;800&family=Public+Sans:wght@400;500;600;700&display=swap">
 <style>
 /* Layout: una sola columna tipo app de celular, con barra de navegación fija abajo. Modo nocturno por defecto. */
+/* Estilo "metro de Santiago": tu día es un recorrido con estaciones. Azul de línea, amarillo de combinación. */
 :root {
-  --bg: #0F1115; --surface: #1A1D24; --surface-2: #232733; --line: #343A47;
-  --fg: #E8EAF0; --muted: #A0A6B4; --soft: #C9CDD6;
-  --accent: #2457D6; --accent-fg: #7EA2FF; --accent-bg: #1C2A4A; --on-accent: #FFFFFF;
-  --warn-bg: #3A2414; --warn-fg: #FFB27A; --warn-line: #C2560E;
+  --bg: #0E131B; --surface: #161D29; --surface-2: #1F2836; --line: #2E3A4C;
+  --fg: #E9EDF3; --muted: #9AA4B5; --soft: #C7CEDA;
+  --accent: #2F7BF5; --accent-fg: #7DB0FF; --accent-bg: #15284A; --on-accent: #FFFFFF;
+  --transfer: #F2B21B; --transfer-bg: #3A2E10;
+  --warn-bg: #3A2414; --warn-fg: #FFB27A; --warn-line: #D9692A;
   --ok-bg: #12301F; --ok-fg: #7CD69E; --ok-line: #2E8B57;
-  --font-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
-  --font-body: Inter, "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-display: Overpass, "Segoe UI", system-ui, sans-serif;
+  --font-body: "Public Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
   color-scheme: dark;
 }
 :root[data-app-theme="light"] {
-  --bg: #F6F7F9; --surface: #FFFFFF; --surface-2: #EEF0F4; --line: #D5D9E2;
-  --fg: #14161A; --muted: #5B6170; --soft: #3A3F4B;
-  --accent: #2457D6; --accent-fg: #2457D6; --accent-bg: #EEF2FC; --on-accent: #FFFFFF;
-  --warn-bg: #FFF4EC; --warn-fg: #8A3C08; --warn-line: #C2560E;
-  --ok-bg: #EAF5EE; --ok-fg: #1C6B3A; --ok-line: #2E8B57;
+  --bg: #F2F4F7; --surface: #FFFFFF; --surface-2: #EAEDF2; --line: #DCE0E7;
+  --fg: #121722; --muted: #5A6272; --soft: #343B49;
+  --accent: #1F6FEB; --accent-fg: #1557C9; --accent-bg: #E6EFFE; --on-accent: #FFFFFF;
+  --transfer: #E8A400; --transfer-bg: #FFF3CC;
+  --warn-bg: #FFF2E8; --warn-fg: #8A3C08; --warn-line: #D9692A;
+  --ok-bg: #E9F6EE; --ok-fg: #1C6B3A; --ok-line: #2E8B57;
   color-scheme: light;
 }
 * { box-sizing: border-box; }
@@ -38,10 +41,10 @@ html, body { background: var(--bg); color: var(--fg); }
 body { font-family: var(--font-body); font-size: 16px; line-height: 1.5; margin: 0; }
 main { max-width: 520px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 24px 120px; display: flex; flex-direction: column; gap: 16px; }
 h1, h2, h3 { font-family: var(--font-display); margin: 0; text-wrap: balance; line-height: 1.2; }
-h1 { font-size: 28px; } h2 { font-size: 20px; } h3 { font-size: 16px; }
+h1 { font-size: 30px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.08; } h2 { font-size: 21px; font-weight: 800; letter-spacing: -0.01em; } h3 { font-size: 16px; font-weight: 700; }
 p { margin: 0; }
 a { color: var(--accent-fg); }
-.eyebrow { font-size: 13px; font-weight: 600; color: var(--accent-fg); letter-spacing: 0.02em; }
+.eyebrow { font-size: 13px; font-weight: 700; color: var(--accent-fg); }
 .muted { color: var(--muted); font-size: 14px; }
 .small { font-size: 13px; }
 .card { background: var(--surface); border-radius: 18px; padding: 18px; display: flex; flex-direction: column; gap: 12px; }
@@ -52,8 +55,8 @@ a { color: var(--accent-fg); }
 .stat { background: var(--surface); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .stat b { font-family: var(--font-display); font-size: 22px; font-variant-numeric: tabular-nums; }
 .stat span { font-size: 12px; color: var(--muted); }
-button, .btn { font: inherit; cursor: pointer; border: 0; border-radius: 14px; padding: 14px 16px; font-weight: 600; font-size: 16px; text-align: center; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; }
-.btn-primary { background: var(--accent); color: var(--on-accent); }
+button, .btn { font: inherit; font-family: var(--font-display); cursor: pointer; border: 0; border-radius: 14px; padding: 14px 16px; font-weight: 600; font-size: 16px; text-align: center; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; }
+.btn-primary { background: var(--accent); color: var(--on-accent); font-weight: 800; }
 .btn-soft { background: var(--accent-bg); color: var(--accent-fg); }
 .btn-dark { background: var(--surface-2); color: var(--fg); }
 .btn-block { width: 100%; }
@@ -120,7 +123,7 @@ input.gap { width: auto; font: inherit; font-size: 16px; padding: 2px 6px; borde
 .cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; }
 .cal i { height: 20px; border-radius: 5px; background: var(--surface-2); }
 .cal i.on { background: var(--accent); }
-.cal i.hoy { outline: 2px solid var(--accent-fg); outline-offset: 1px; }
+.cal i.hoy { outline: 2px solid var(--transfer); outline-offset: 1px; }
 .seg { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; background: var(--surface-2); border-radius: 14px; padding: 4px; }
 .seg button { min-height: 40px; background: transparent; color: var(--muted); font-weight: 600; border: 0; }
 .seg button.on { background: var(--surface); color: var(--fg); }
@@ -129,18 +132,72 @@ nav.tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; background
 nav.tabs .in { max-width: 520px; margin: 0 auto; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); }
 nav.tabs a { text-decoration: none; color: var(--muted); font-size: 11px; font-weight: 500; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 0; min-height: 48px; justify-content: center; }
 nav.tabs a.on { color: var(--accent-fg); font-weight: 700; }
+nav.tabs a { position: relative; }
+nav.tabs a.on::before { content: ""; position: absolute; top: 0; left: 30%; right: 30%; height: 3px; border-radius: 0 0 3px 3px; background: var(--accent); }
 nav.tabs svg { width: 22px; height: 22px; }
 @media (prefers-reduced-motion: no-preference) { .progress > i, .bar > i { transition: width .3s ease; } }
 #gate { position: fixed; inset: 0; z-index: 20; background: var(--bg); display: flex; align-items: center; justify-content: center; padding: 24px; }
 #gate[hidden] { display: none; }
 .gate-in { max-width: 360px; width: 100%; display: flex; flex-direction: column; gap: 14px; text-align: center; align-items: stretch; }
-.gate-logo { width: 72px; height: 72px; border-radius: 20px; background: #2457D6; color: #fff; font: 700 40px/72px sans-serif; align-self: center; }
-body { padding-top: env(safe-area-inset-top, 0px); }
+.gate-logo { width: 88px; height: 88px; align-self: center; }
+.gate-in h1 { font-size: 40px; }
+.route { position: relative; display: flex; flex-direction: column; padding-left: 34px; }
+.route::before { content: ""; position: absolute; left: 11px; top: 18px; bottom: 18px; width: 8px; border-radius: 4px; background: linear-gradient(var(--accent) 0 var(--done, 0%), var(--line) var(--done, 0%)); }
+.st { position: relative; display: flex; flex-direction: column; padding: 10px 12px; margin: 2px 0; border-radius: 12px; text-decoration: none; color: var(--fg); }
+.st::before { content: ""; position: absolute; left: -30px; top: 50%; width: 22px; height: 22px; margin-top: -11px; border-radius: 50%; background: var(--surface); border: 4px solid var(--line); box-sizing: border-box; }
+.st strong { font-family: var(--font-display); font-size: 17px; font-weight: 800; }
+.st small { color: var(--muted); font-size: 13px; }
+.st.done::before { border-color: var(--accent); background: var(--accent); box-shadow: inset 0 0 0 3px var(--surface); }
+.st.now { background: var(--transfer-bg); }
+.st.now::before { border-color: var(--transfer); background: var(--surface); box-shadow: 0 0 0 4px var(--transfer-bg); }
+.st.now small { color: var(--soft); }
+.day-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.day-head b { font-family: var(--font-display); font-size: 15px; font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap; }
+/* líneas: cada sección tiene su color, como las líneas del metro */
+:root { --lc: #1F6FEB; --on-lc: #FFFFFF; }
+:root { --accent: var(--lc); --on-accent: var(--on-lc); --accent-bg: color-mix(in srgb, var(--lc) 16%, var(--surface)); --accent-fg: color-mix(in srgb, var(--lc) 55%, #FFFFFF); }
+:root[data-app-theme="light"] { --accent: var(--lc); --on-accent: var(--on-lc); --accent-bg: color-mix(in srgb, var(--lc) 12%, #FFFFFF); --accent-fg: color-mix(in srgb, var(--lc) 72%, #000000); }
+:root[data-app-theme="light"] .card, :root[data-app-theme="light"] details, :root[data-app-theme="light"] .stat { box-shadow: 0 1px 0 var(--line), 0 0 0 1px color-mix(in srgb, var(--line) 60%, transparent); }
+#band { background: var(--lc); color: var(--on-lc); padding: calc(env(safe-area-inset-top, 0px) + 18px) max(16px, env(safe-area-inset-left, 0px)) 0; position: relative; overflow: hidden; }
+#band .in { max-width: 520px; margin: 0 auto; display: flex; flex-direction: column; gap: 6px; padding-bottom: 34px; position: relative; }
+#band .tag { display: flex; align-items: center; gap: 10px; font: 800 15px/1 var(--font-display); }
+#band .badge { width: 34px; height: 34px; border-radius: 50%; background: var(--on-lc); color: var(--lc); display: grid; place-items: center; font: 800 16px/1 var(--font-display); flex: none; }
+#band .sub { opacity: .85; font-weight: 600; }
+#band h1 { color: var(--on-lc); font-size: 34px; margin-top: 6px; }
+#band p { opacity: .9; font-size: 15px; }
+#band::after { content: ""; position: absolute; left: 0; right: 0; bottom: 14px; height: 8px; background: color-mix(in srgb, var(--on-lc) 85%, transparent); }
+#band .dots { position: absolute; left: 0; right: 0; bottom: 8px; height: 20px; display: flex; justify-content: space-between; max-width: 520px; margin: 0 auto; padding: 0 6px; z-index: 1; }
+#band .dots i { width: 20px; height: 20px; border-radius: 50%; background: var(--lc); border: 4px solid var(--on-lc); box-sizing: border-box; }
+#band .dots i.here { background: var(--on-lc); box-shadow: 0 0 0 4px color-mix(in srgb, var(--on-lc) 35%, transparent); }
+#band .chips { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+#band .chips span { background: color-mix(in srgb, var(--on-lc) 16%, transparent); border-radius: 999px; padding: 6px 12px; font: 700 14px/1.2 var(--font-display); white-space: nowrap; }
+#band .chips b { font-size: 17px; margin-right: 4px; }
+main { padding-top: 20px; }
+nav.tabs a { --tc: var(--muted); }
+nav.tabs a::after { content: ""; position: absolute; top: 0; left: 18%; right: 18%; height: 4px; border-radius: 0 0 4px 4px; background: var(--tc); opacity: .35; }
+nav.tabs a.on::before { display: none; }
+nav.tabs a.on { color: var(--fg); }
+nav.tabs a.on::after { opacity: 1; left: 8%; right: 8%; height: 5px; }
+nav.tabs a.on svg { color: var(--tc); stroke-width: 2.4; }
+.route { padding-left: 38px; }
+.route::before { display: none; }
+.st { --sc: var(--lc); }
+.st::after { content: ""; position: absolute; left: -27px; top: -4px; bottom: -4px; width: 8px; background: var(--sc); z-index: 0; }
+.st:first-child::after { top: 50%; border-radius: 4px 4px 0 0; }
+.st:last-child::after { bottom: 50%; border-radius: 0 0 4px 4px; }
+.st::before { z-index: 1; left: -34px; width: 22px; height: 22px; border-color: var(--sc); background: var(--surface); }
+.st.done::before { border-color: var(--sc); background: var(--sc); box-shadow: inset 0 0 0 3px var(--surface); }
+.st.now { background: color-mix(in srgb, var(--sc) 14%, var(--surface)); }
+.st.now::before { width: 28px; height: 28px; margin-top: -14px; left: -37px; border-width: 5px; border-color: var(--fg); background: var(--surface); box-shadow: none; }
+.st .lb { font: 800 11px/1 var(--font-display); color: var(--sc); margin-bottom: 2px; }
+.st.done strong { color: var(--muted); text-decoration: line-through; text-decoration-thickness: 2px; text-decoration-color: var(--sc); }
+
 </style>
 </head>
 <body>
 <div id="gate" hidden></div>
 
+<header id="band"></header>
 <div id="dock"></div>
 <main id="app" aria-live="polite">
   <p class="muted">Cargando Trayecto…</p>
@@ -148,12 +205,12 @@ body { padding-top: env(safe-area-inset-top, 0px); }
 
 <nav class="tabs" aria-label="Secciones">
   <div class="in">
-    <a href="#inicio" data-tab="inicio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/></svg>Inicio</a>
-    <a href="#practicar" data-tab="practicar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19V5a2 2 0 0 1 2-2h12v18H6a2 2 0 0 1-2-2z"/><path d="M8 7h6M8 11h6"/></svg>Gramática</a>
-    <a href="#oido" data-tab="oido"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 14v-2a9 9 0 0 1 18 0v2"/><path d="M3 14h3v6H4a1 1 0 0 1-1-1zM21 14h-3v6h2a1 1 0 0 0 1-1z"/></svg>Oído</a>
-    <a href="#conversar" data-tab="conversar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg>Conversar</a>
-    <a href="#repaso" data-tab="repaso"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 5h7a3 3 0 0 1 3 3v12a2 2 0 0 0-2-2H2z"/><path d="M22 5h-7a3 3 0 0 0-3 3v12a2 2 0 0 1 2-2h8z"/></svg>Repaso</a>
-    <a href="#progreso" data-tab="progreso"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Progreso</a>
+    <a href="#inicio" data-tab="inicio" style="--tc:#1F6FEB"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/></svg>Inicio</a>
+    <a href="#practicar" data-tab="practicar" style="--tc:#E0392B"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19V5a2 2 0 0 1 2-2h12v18H6a2 2 0 0 1-2-2z"/><path d="M8 7h6M8 11h6"/></svg>Gramática</a>
+    <a href="#oido" data-tab="oido" style="--tc:#F2A900"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 14v-2a9 9 0 0 1 18 0v2"/><path d="M3 14h3v6H4a1 1 0 0 1-1-1zM21 14h-3v6h2a1 1 0 0 0 1-1z"/></svg>Oído</a>
+    <a href="#conversar" data-tab="conversar" style="--tc:#14995A"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg>Conversar</a>
+    <a href="#repaso" data-tab="repaso" style="--tc:#7A4BD6"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 5h7a3 3 0 0 1 3 3v12a2 2 0 0 0-2-2H2z"/><path d="M22 5h-7a3 3 0 0 0-3 3v12a2 2 0 0 1 2-2h8z"/></svg>Repaso</a>
+    <a href="#progreso" data-tab="progreso" style="--tc:#0B8EA8"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Progreso</a>
   </div>
 </nav>
 
@@ -189,8 +246,8 @@ body { padding-top: env(safe-area-inset-top, 0px); }
 
   // ---------- tema ----------
   function applyTheme(t) { document.documentElement.setAttribute("data-app-theme", t); }
-  var theme = "dark";
-  try { theme = localStorage.getItem("trayecto-theme") || "dark"; } catch (e) {}
+  var theme = "light";
+  try { theme = localStorage.getItem("trayecto-theme") || "light"; } catch (e) {}
   applyTheme(theme);
 
   // ---------- guardado ----------
@@ -377,7 +434,6 @@ body { padding-top: env(safe-area-inset-top, 0px); }
     var dias = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
     var meses = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
     var h = banner();
-    h += '<div class="stack" style="gap:4px"><span class="muted">' + dias[d.getDay()] + " " + d.getDate() + " de " + meses[d.getMonth()] + '</span><h1>Hola, Benjamín</h1></div>';
     if (!p) {
       h += '<div class="card"><span class="eyebrow">Primer paso</span><h2>Haz tu prueba de nivel</h2><p class="muted">13 preguntas, unos 5 minutos. Con esto la app sabe qué reforzar y qué saltarse.</p><a class="btn btn-primary btn-block" href="#prueba">Empezar la prueba</a></div>';
     } else {
@@ -387,16 +443,18 @@ body { padding-top: env(safe-area-inset-top, 0px); }
       var dd = day(), pct = dayPct();
       var subs = { g: esc(topic), d: "Dictado", c: esc(sc.title) };
       var nx = nextTask();
-      h += '<div class="card"><div class="row" style="justify-content:space-between"><h2>Tu sesión de hoy</h2><span class="muted">35 min</span></div>' +
-        '<div class="stack" style="gap:6px"><div class="row" style="justify-content:space-between"><span class="small" style="font-weight:600">' + (pct >= 100 ? "Día completado" : "Te falta " + (100 - pct) + "% para completar el día") + '</span><b style="font-variant-numeric:tabular-nums">' + pct + '%</b></div>' +
-        '<div class="progress" role="progressbar" aria-label="Avance del día" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '" style="height:10px"><i style="height:10px;width:' + pct + '%"></i></div></div>' +
-        '<p class="muted">Armada con tus errores. Lo que ya dominas aparece menos.</p><div class="stack">';
+      var nDoneT = TASKS.filter(function (t) { return dd[t.key] >= GOAL[t.key]; }).length;
+      var nowIdx = nx ? TASKS.indexOf(nx) : TASKS.length;
+      var title = pct >= 100 ? "Llegaste: día completo" : nDoneT === 0 && pct === 0 ? "Tu recorrido de hoy" : "Vas en la estación " + (nowIdx + 1) + " de " + TASKS.length;
+      h += '<div class="card"><div class="day-head"><h2>' + title + '</h2><b>' + pct + '%</b></div>' +
+        '<div class="route" style="--done:' + Math.round(100 * Math.min(nowIdx, TASKS.length - 0.5) / (TASKS.length - 0.5)) + '%">';
       TASKS.forEach(function (t, i) {
         var n = dd[t.key], g = GOAL[t.key], done = n >= g;
-        var cls = done ? "task done" : (nx && nx.key === t.key ? "task first" : "task");
-        h += '<a class="' + cls + '" href="' + t.href + '"><b class="num">' + (done ? "✓" : i + 1) + '</b><span><strong>' + t.name + '</strong><small>' + subs[t.key] + ' · ' + (done ? "Completado" : Math.min(n, g) + " de " + g + " " + t.unit) + '</small></span></a>';
+        var cls = done ? "st done" : (nx && nx.key === t.key ? "st now" : "st");
+        var LL = LINES[t.href.slice(1)];
+        h += '<a class="' + cls + '" style="--sc:' + LL.c + '" href="' + t.href + '"><span class="lb">Línea ' + LL.b + '</span><strong>' + t.name + '</strong><small>' + subs[t.key] + ' · ' + (done ? "listo" : Math.min(n, g) + " de " + g + " " + t.unit) + '</small></a>';
       });
-      h += '</div>' + (nx ? '<a class="btn btn-primary btn-block" href="' + nx.href + '">' + (pct > 0 ? "Continuar" : "Empezar") + '</a>' : '<a class="btn btn-soft btn-block" href="#practicar">Seguir practicando (opcional)</a>') + '</div>';
+      h += '</div>' + (nx ? '<a class="btn btn-primary btn-block" href="' + nx.href + '">' + (pct > 0 ? "Seguir en " : "Partir con ") + nx.name + '</a>' : '<a class="btn btn-soft btn-block" href="#practicar">Seguir practicando (opcional)</a>') + '<p class="small muted">Unos 35 minutos, armados con tus errores. Lo que ya dominas aparece menos.</p></div>';
     }
     if (retestDue()) {
       h += '<div class="note-warn"><strong>Toca actualizar tu nivel</strong><span>Han pasado ' + daysSince(p.date) + ' días desde tu última prueba (' + esc(p.level) + '). Esta vez te toca una prueba nueva, con frases y audios distintos.</span><a class="btn btn-primary btn-block" href="#prueba" data-act="retest">Hacer la prueba nueva</a></div>';
@@ -421,10 +479,7 @@ body { padding-top: env(safe-area-inset-top, 0px); }
         '<div class="grid2"><div class="stack" style="gap:4px"><label for="goal-date">¿Para cuándo?</label><input id="goal-date" type="date" data-keep="1"></div><div class="stack" style="gap:4px"><label for="goal-who">¿A quién se lo contarás?</label><input id="goal-who" data-keep="1" maxlength="40" placeholder="Nombre"></div></div>' +
         '<button class="btn-primary btn-block" data-act="goal-save">Guardar meta</button></div>';
     }
-    var L = st.listen || { words: 0, hits: 0 };
-    var pct = L.words ? Math.round(100 * L.hits / L.words) + "%" : "—";
-    h += '<div class="grid3"><div class="stat"><span>Racha</span><b>' + ((st.streak && st.streak.count) || 0) + ' d</b></div><div class="stat"><span>Nivel</span><b>' + esc(p ? p.level : "—") + '</b></div><div class="stat"><span>Dictado</span><b>' + pct + '</b></div></div>';
-    h += '<a class="task" href="#canciones"><b class="num">♪</b><span><strong>Extra: canciones</strong><small>Completa la letra mientras escuchas</small></span></a>';
+    h += '<a class="task" href="#canciones" style="border-left:6px solid #F2621F"><b class="num" style="background:#F2621F;color:#fff">♪</b><span><strong>Extra: canciones</strong><small>Completa la letra mientras escuchas</small></span></a>';
     var lastErr = null;
     for (var i = 0; i < S.convs.length && !lastErr; i++) { var it = (S.convs[i].items || []).filter(function (x) { return x.said && x.correct; })[0]; if (it) lastErr = it; }
     if (lastErr) {
@@ -702,7 +757,7 @@ body { padding-top: env(safe-area-inset-top, 0px); }
   // Progreso
   function vProgreso() {
     var st = S.state, p = st.placement;
-    var h = '<span class="eyebrow">Progreso</span><h1>Tus errores</h1>';
+    var h = '<span class="eyebrow">Progreso</span><h1>Tu avance</h1>';
     if (p) {
       var left = RETEST_DAYS - daysSince(p.date);
       var hist = (st.history && st.history.length) ? st.history : [{ date: p.date, level: p.level, score: p.score, total: p.total }];
@@ -997,6 +1052,31 @@ body { padding-top: env(safe-area-inset-top, 0px); }
   function readGaps() { if (!S.ex) return; document.querySelectorAll("input.gap").forEach(function (x) { S.ex.ans[x.id] = x.value; }); }
 
   // ---------- render ----------
+  var LINES = {
+    inicio: { n: "Trayecto", c: "#1F6FEB", b: "T", s: "Tu recorrido de hoy" },
+    practicar: { n: "Gramática", c: "#E0392B", b: "1" },
+    oido: { n: "Oído", c: "#F2A900", b: "2", dark: true },
+    conversar: { n: "Conversar", c: "#14995A", b: "3" },
+    repaso: { n: "Repaso", c: "#7A4BD6", b: "4" },
+    progreso: { n: "Progreso", c: "#0B8EA8", b: "5" },
+    prueba: { n: "Prueba de nivel", c: "#0B8EA8", b: "5" },
+    canciones: { n: "Canciones", c: "#F2621F", b: "♪" }
+  };
+  var TABLINE = { inicio: "inicio", practicar: "practicar", oido: "oido", conversar: "conversar", repaso: "repaso", progreso: "progreso" };
+  function bandHtml(v, sub, h1, extra) {
+    var L = LINES[v], keys = ["practicar", "oido", "conversar", "repaso", "progreso"], here = keys.indexOf(v);
+    var dots = ""; for (var i = 0; i < 5; i++) dots += '<i class="' + (i === here || (here < 0 && i === 0) ? "here" : "") + '"></i>';
+    return '<div class="in"><div class="tag"><span class="badge">' + L.b + '</span><span>' + (v === "inicio" ? "Línea Trayecto" : "Línea " + L.b + "\u00a0\u00a0·\u00a0\u00a0" + L.n) + (sub ? '<span class="sub">\u00a0\u00a0·\u00a0\u00a0' + esc(sub) + "</span>" : "") + "</span></div>" + (h1 || "") + (extra || "") + '</div><div class="dots">' + dots + "</div>";
+  }
+  function inicioBand() {
+    var d = new Date(), st = S.state, p = st.placement;
+    var dias = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
+    var meses = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+    var Lh = st.listen || { words: 0, hits: 0 };
+    var pctL = Lh.words ? Math.round(100 * Lh.hits / Lh.words) + "%" : "—";
+    return bandHtml("inicio", dias[d.getDay()] + " " + d.getDate() + " de " + meses[d.getMonth()], "<h1>Hola, Benjamín</h1>",
+      '<div class="chips"><span><b>' + ((st.streak && st.streak.count) || 0) + "</b>días seguidos</span><span><b>" + esc(p ? p.level : "—") + "</b>nivel</span><span><b>" + pctL + "</b>dictado</span></div>");
+  }
   function render() {
     var v = view();
     var focusId = document.activeElement && document.activeElement.id;
@@ -1005,6 +1085,20 @@ body { padding-top: env(safe-area-inset-top, 0px); }
     var kept = {}; document.querySelectorAll("[data-keep]").forEach(function (x) { kept[x.id] = x.value; });
     var html = v === "inicio" ? vInicio() : v === "practicar" ? vPracticar() : v === "oido" ? vOido() : v === "conversar" ? vConversar() : v === "progreso" ? vProgreso() : v === "repaso" ? vRepaso() : v === "canciones" ? vCanciones() : vPrueba();
     app.innerHTML = html;
+    var L = LINES[v] || LINES.inicio, root = document.documentElement;
+    root.style.setProperty("--lc", L.c); root.style.setProperty("--on-lc", L.dark ? "#1A1A1A" : "#FFFFFF");
+    var tc = document.querySelector('meta[name="theme-color"]'); if (tc) tc.setAttribute("content", L.c);
+    var band = document.getElementById("band");
+    if (band) {
+      if (v === "inicio") band.innerHTML = inicioBand();
+      else {
+        var eb = app.querySelector(":scope > .eyebrow"), h1 = app.querySelector(":scope > h1");
+        var sub = eb ? eb.textContent.split("·").slice(1).join("·").trim() : "";
+        if (eb) eb.remove();
+        var h1h = h1 ? h1.outerHTML : "<h1>" + esc(L.n) + "</h1>"; if (h1) h1.remove();
+        band.innerHTML = bandHtml(v, sub, h1h);
+      }
+    }
     syncPlayer();
     if (pasteVal) { var pe = document.getElementById("paste"); if (pe) pe.value = pasteVal; }
     Object.keys(kept).forEach(function (id) { var x = document.getElementById(id); if (x && kept[id]) x.value = kept[id]; });
