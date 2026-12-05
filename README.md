@@ -6,3 +6,4 @@ App personal para practicar inglés en el trayecto. Se instala en el celular com
 - Explicaciones y ejercicios nuevos: API de Claude, con la API key guardada solo en el celular (Progreso → Ajustes).
 - `config.js`: el bloque `firebaseConfig` del proyecto Firebase (no es secreto).
 - Publicada con GitHub Pages desde la rama `main`, carpeta raíz.
+- Versión: `APP_VERSION` en `shell.js` (se ve en Progreso → Ajustes). Súbela en cada publicación.
