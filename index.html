@@ -173,6 +173,16 @@ nav.tabs svg { width: 22px; height: 22px; }
 #band .chips span { background: color-mix(in srgb, var(--on-lc) 16%, transparent); border-radius: 999px; padding: 6px 12px; font: 700 14px/1.2 var(--font-display); white-space: nowrap; }
 #band .chips b { font-size: 17px; margin-right: 4px; }
 main { padding-top: 20px; }
+.flash { min-height: 180px; justify-content: center; }
+.flash .prompt { font-size: 21px; }
+.answer { border-top: 2px dashed var(--line); padding-top: 12px; display: flex; flex-direction: column; gap: 6px; font-size: 18px; }
+.answer b { color: var(--ok-fg); }
+.mins { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.mins button { min-height: 42px; padding: 8px; font-size: 15px; }
+.listen h3 { font-size: 15px; }
+button.link { background: none; border: 0; padding: 0; min-height: 0; color: var(--accent-fg); font: inherit; font-size: 13px; text-decoration: underline; cursor: pointer; display: inline; }
+.goal-line { display: flex; flex-direction: column; gap: 2px; padding: 12px 16px; border-radius: 14px; background: var(--surface); }
+em.stress { font-style: normal; font-weight: 800; color: var(--fg); text-decoration: underline; text-decoration-color: var(--accent); text-decoration-thickness: 2px; text-underline-offset: 2px; }
 #band.inicio .in { padding-bottom: 56px; }
 .train { position: absolute; bottom: 15px; width: 92px; height: 31px; left: calc(16px + (100% - 32px) * var(--f, 0)); transform: translateX(-82%); z-index: 2; filter: drop-shadow(0 2px 0 rgba(0,0,0,.18)); }
 .train svg { display: block; width: 100%; height: 100%; }
@@ -257,7 +267,7 @@ nav.tabs a.on svg { color: var(--tc); stroke-width: 2.4; }
   // ---------- estado ----------
   var S = {
     state: { placement: null, streak: { count: 0, last: null }, listen: { words: 0, hits: 0 } },
-    areas: {}, convs: [], custom: [], mistakes: [], repTab: "errores", guide: null, pron: {}, pronBusy: {}, shadowStep: 0, minuto: null, songs: [], curSong: null, ex: null, songMsg: "", copyMsg: "", ytMsg: "", lyric: null,
+    areas: {}, convs: [], custom: [], mistakes: [], cards: {}, loaded: {}, rev: null, convTab: "tutor", lastSaved: null, phraseMsg: "", repTab: "tarjetas", guide: null, pron: {}, pronBusy: {}, shadowStep: 0, minuto: null, songs: [], curSong: null, ex: null, songMsg: "", copyMsg: "", ytMsg: "", lyric: null,
     dbStatus: "loading", sample: null,
     practice: null, test: null, dict: null, scene: 0, genStatus: "", pasteMsg: ""
   };
@@ -291,15 +301,19 @@ nav.tabs a.on svg { color: var(--tc); stroke-width: 2.4; }
     st.last = t;
     S.state.streak = st;
   }
-  var GOAL = { g: 10, d: 5, c: 1 };
+  var GOAL = { g: 10, d: 5, c: 1, r: 0 };
   function day() {
     var t = today(), d = S.state.day;
-    if (!d || d.date !== t) { d = { date: t, g: 0, d: 0, c: 0 }; S.state.day = d; }
+    if (!d || d.date !== t) { d = { date: t, g: 0, d: 0, c: 0, r: 0 }; S.state.day = d; }
+    if (d.r == null) d.r = 0;
     return d;
   }
   function dayPct() {
     var d = day();
-    return Math.round(100 * (Math.min(d.g, GOAL.g) / GOAL.g + Math.min(d.d, GOAL.d) / GOAL.d + Math.min(d.c, GOAL.c) / GOAL.c) / 3);
+    GOAL.r = revGoal();
+    var keys = TASKS.map(function (t) { return t.key; }), sum = 0;
+    keys.forEach(function (k) { sum += GOAL[k] ? Math.min(d[k] || 0, GOAL[k]) / GOAL[k] : 1; });
+    return Math.round(100 * sum / keys.length);
   }
   // ---------- prueba de nivel: versiones y recordatorio ----------
   var RETEST_DAYS = 14;
@@ -336,9 +350,10 @@ nav.tabs a.on svg { color: var(--tc); stroke-width: 2.4; }
   var TASKS = [
     { key: "g", href: "#practicar", name: "Gramática", unit: "respuestas" },
     { key: "d", href: "#oido", name: "Oído", unit: "frases" },
-    { key: "c", href: "#conversar", name: "Conversar", unit: "resumen" }
+    { key: "c", href: "#conversar", name: "Conversar", unit: "resumen" },
+    { key: "r", href: "#repaso", name: "Repaso", unit: "tarjetas" }
   ];
-  function nextTask() { var d = day(); for (var i = 0; i < TASKS.length; i++) { if (d[TASKS[i].key] < GOAL[TASKS[i].key]) return TASKS[i]; } return null; }
+  function nextTask() { var d = day(); GOAL.r = revGoal(); for (var i = 0; i < TASKS.length; i++) { if ((d[TASKS[i].key] || 0) < GOAL[TASKS[i].key]) return TASKS[i]; } return null; }
   function goalNote(key) {
     var d = day(), n = d[key], g = GOAL[key], t = TASKS.filter(function (x) { return x.key === key; })[0];
     if (n >= g) {
@@ -370,7 +385,9 @@ nav.tabs a.on svg { color: var(--tc); stroke-width: 2.4; }
     var ids = Object.keys(B.areas).filter(function (id) { return id !== "listening" && pool.some(function (x) { return x.area === id; }); });
     var out = [];
     var guard = 0;
-    while (out.length < n && guard++ < 200) {
+    var strongIds = ids.filter(function (id) { var r = areaRec(id); return r.correct > r.errors; });
+    var nWeighted = strongIds.length ? n - 2 : n;
+    while (out.length < nWeighted && guard++ < 200) {
       var total = ids.reduce(function (s, id) { return s + weight(id); }, 0);
       var r = Math.random() * total, chosen = ids[0];
       for (var i = 0; i < ids.length; i++) { r -= weight(ids[i]); if (r <= 0) { chosen = ids[i]; break; } }
@@ -380,6 +397,13 @@ nav.tabs a.on svg { color: var(--tc); stroke-width: 2.4; }
       if (!cands.length) continue;
       out.push(shuffleOpts(cands[Math.floor(Math.random() * cands.length)]));
     }
+    // Mezcla 2 preguntas de temas que ya dominas: repasar mezclado fija mejor que un tema a la vez.
+    strongIds.sort(function () { return Math.random() - 0.5; }).forEach(function (id) {
+      if (out.length >= n) return;
+      var used2 = out.map(function (x) { return x.p; });
+      var c2 = pool.filter(function (x) { return x.area === id && used2.indexOf(x.p) === -1; });
+      if (c2.length) out.splice(Math.floor(Math.random() * (out.length + 1)), 0, shuffleOpts(c2[Math.floor(Math.random() * c2.length)]));
+    });
     return out;
   }
   function shuffleOpts(x) {
@@ -447,7 +471,7 @@ nav.tabs a.on svg { color: var(--tc); stroke-width: 2.4; }
   }
 
   // ---------- vistas ----------
-  function view() { var h = (location.hash || "").replace("#", ""); return ["inicio", "practicar", "oido", "conversar", "repaso", "progreso", "prueba", "canciones"].indexOf(h) >= 0 ? h : "inicio"; }
+  function view() { var h = (location.hash || "").replace("#", ""); return ["inicio", "practicar", "oido", "conversar", "repaso", "progreso", "prueba", "canciones", "ajustes"].indexOf(h) >= 0 ? h : "inicio"; }
 
   function banner() {
     if (S.dbStatus === "off") return '<div class="banner">Entra con tu cuenta de Google para guardar tu progreso.</div>';
@@ -467,49 +491,35 @@ nav.tabs a.on svg { color: var(--tc); stroke-width: 2.4; }
       var topic = weak.length ? weak.map(function (w) { return areaName(w.id); }).join(" · ") : "Repaso mixto";
       var sc = B.scenes[(new Date().getDate()) % B.scenes.length];
       var dd = day(), pct = dayPct();
-      var subs = { g: esc(topic), d: "Dictado", c: esc(sc.title) };
+      GOAL.r = revGoal();
+      var subs = { g: esc(topic), d: "Dictado", c: esc(sc.title), r: "Tus errores y frases" };
       var nx = nextTask();
-      var nDoneT = TASKS.filter(function (t) { return dd[t.key] >= GOAL[t.key]; }).length;
+      var nDoneT = TASKS.filter(function (t) { return (dd[t.key] || 0) >= GOAL[t.key]; }).length;
       var nowIdx = nx ? TASKS.indexOf(nx) : TASKS.length;
-      var title = pct >= 100 ? "Llegaste: día completo" : nDoneT === 0 && pct === 0 ? "Tu recorrido de hoy" : "Vas en la estación " + (nowIdx + 1) + " de " + TASKS.length;
+      var title = pct >= 100 ? "Llegaste: día completo" : nDoneT === 0 && pct === 0 ? "Tu recorrido de hoy" : "Estación " + (nowIdx + 1) + " de " + TASKS.length;
       h += '<div class="card"><div class="day-head"><h2>' + title + '</h2><b>' + pct + '%</b></div>' +
         '<div class="route" style="--done:' + Math.round(100 * Math.min(nowIdx, TASKS.length - 0.5) / (TASKS.length - 0.5)) + '%">';
       TASKS.forEach(function (t, i) {
-        var n = dd[t.key], g = GOAL[t.key], done = n >= g;
+        var n = dd[t.key] || 0, g = GOAL[t.key], done = n >= g;
         var cls = done ? "st done" : (nx && nx.key === t.key ? "st now" : "st");
         var LL = LINES[t.href.slice(1)];
-        h += '<a class="' + cls + '" style="--sc:' + LL.c + '" href="' + t.href + '"><span class="lb">Línea ' + LL.b + '</span><strong>' + t.name + '</strong><small>' + subs[t.key] + ' · ' + (done ? "listo" : Math.min(n, g) + " de " + g + " " + t.unit) + '</small></a>';
+        h += '<a class="' + cls + '" style="--sc:' + LL.c + '" href="' + t.href + '"><span class="lb">Línea ' + LL.b + '</span><strong>' + t.name + '</strong><small>' + subs[t.key] + ' · ' + (done ? (g ? "listo" : "nada pendiente hoy") : Math.min(n, g) + " de " + g + " " + t.unit) + '</small></a>';
       });
-      h += '</div>' + (nx ? '<a class="btn btn-primary btn-block" href="' + nx.href + '">' + (pct > 0 ? "Seguir en " : "Partir con ") + nx.name + '</a>' : '<a class="btn btn-soft btn-block" href="#practicar">Seguir practicando (opcional)</a>') + '<p class="small muted">Unos 35 minutos, armados con tus errores. Lo que ya dominas aparece menos.</p></div>';
+      h += '</div>' + (nx ? '<a class="btn btn-primary btn-block" href="' + nx.href + '">' + (pct > 0 ? "Seguir en " : "Partir con ") + nx.name + '</a>' : '<a class="btn btn-soft btn-block" href="#practicar">Seguir practicando (opcional)</a>') + '<p class="small muted">¿Día cansado? <a href="#oido">Haz el mínimo</a>: 3 frases de Oído con shadowing.</p></div>';
     }
     if (retestDue()) {
       h += '<div class="note-warn"><strong>Toca actualizar tu nivel</strong><span>Han pasado ' + daysSince(p.date) + ' días desde tu última prueba (' + esc(p.level) + '). Esta vez te toca una prueba nueva, con frases y audios distintos.</span><a class="btn btn-primary btn-block" href="#prueba" data-act="retest">Hacer la prueba nueva</a></div>';
     }
-    var logd = (st.log || []).slice(); if (st.streak && st.streak.last && logd.indexOf(st.streak.last) < 0) logd.push(st.streak.last);
-    var cells = "", nDone = 0;
-    for (var di = 27; di >= 0; di--) {
-      var dd0 = new Date(); dd0.setDate(dd0.getDate() - di);
-      var key = dd0.getFullYear() + "-" + String(dd0.getMonth() + 1).padStart(2, "0") + "-" + String(dd0.getDate()).padStart(2, "0");
-      var on = logd.indexOf(key) >= 0; if (on) nDone++;
-      cells += '<i class="' + (on ? "on" : "") + (di === 0 ? " hoy" : "") + '" title="' + key + '"></i>';
-    }
-    h += '<div class="card"><div class="row" style="justify-content:space-between"><h3>Últimas 4 semanas</h3><span class="muted small">' + nDone + " de 28 días</span></div><div class=\"cal\">" + cells + '</div>' +
-      '<p class="small muted">¿Día cansado? Haz el mínimo: 3 frases de Oído con shadowing (5 minutos). Lo importante es no cortar la cadena.</p><a class="btn btn-soft btn-block" href="#oido">Hacer el mínimo</a></div>';
+    h += listenCard(true);
     var G0 = st.goal;
     if (G0 && G0.text) {
       var left = Math.ceil((new Date(G0.date + "T12:00:00") - new Date()) / 86400000);
-      h += '<div class="card"><span class="eyebrow">Tu meta</span><strong>' + esc(G0.text) + '</strong><span class="muted small">' + (left > 0 ? "Faltan " + left + (left === 1 ? " día" : " días") + " · " + esc(G0.date) : left === 0 ? "Es hoy" : "La fecha ya pasó: ponte una nueva") + (G0.who ? " · Se lo contaste a " + esc(G0.who) : "") + '</span><button class="btn-dark" style="min-height:36px;padding:6px 12px;font-size:13px;align-self:flex-start" data-act="goal-edit">Cambiar meta</button></div>';
+      h += '<div class="goal-line"><span><strong>Tu meta:</strong> ' + esc(G0.text) + '</span><span class="muted small">' + (left > 0 ? "faltan " + left + (left === 1 ? " día" : " días") : left === 0 ? "es hoy" : "fecha pasada") + ' · <button class="link" data-act="goal-edit">cambiar</button></span></div>';
     } else if (p) {
-      h += '<div class="card"><span class="eyebrow">Tu meta</span><p class="muted small">Una meta con fecha y alguien que lo sepa ayuda a no abandonar. Ejemplo: "Ver un capítulo de una serie sin subtítulos y entender lo principal".</p>' +
+      h += '<details><summary>Ponte una meta con fecha</summary><div class="stack"><p class="muted small">Una meta con fecha y alguien que lo sepa ayuda a no abandonar. Ejemplo: "Ver un capítulo sin subtítulos y entender lo principal".</p>' +
         '<label for="goal-text">¿Qué quieres lograr?</label><input id="goal-text" data-keep="1" maxlength="120" placeholder="Mi meta">' +
         '<div class="grid2"><div class="stack" style="gap:4px"><label for="goal-date">¿Para cuándo?</label><input id="goal-date" type="date" data-keep="1"></div><div class="stack" style="gap:4px"><label for="goal-who">¿A quién se lo contarás?</label><input id="goal-who" data-keep="1" maxlength="40" placeholder="Nombre"></div></div>' +
-        '<button class="btn-primary btn-block" data-act="goal-save">Guardar meta</button></div>';
-    }
-    h += '<a class="task" href="#canciones" style="border-left:6px solid #F2621F"><b class="num" style="background:#F2621F;color:#fff">♪</b><span><strong>Extra: canciones</strong><small>Completa la letra mientras escuchas</small></span></a>';
-    var lastErr = null;
-    for (var i = 0; i < S.convs.length && !lastErr; i++) { var it = (S.convs[i].items || []).filter(function (x) { return x.said && x.correct; })[0]; if (it) lastErr = it; }
-    if (lastErr) {
-      h += '<div class="note-warn"><strong>De tu última conversación</strong><span>"' + esc(lastErr.said) + '" → <b>' + esc(lastErr.correct) + '</b></span>' + (lastErr.rule ? '<span class="muted">' + esc(lastErr.rule) + '</span>' : "") + '</div>';
+        '<button class="btn-primary btn-block" data-act="goal-save">Guardar meta</button></div></details>';
     }
     return h;
   }
@@ -679,20 +689,34 @@ nav.tabs a.on svg { color: var(--tc); stroke-width: 2.4; }
     return "Scenario: " + sc.title + ". Your character: " + sc.who + ". Stay in character and start the conversation with a natural first line. Keep the conversation to about 15 minutes, roughly 20 of my replies. When we get close, wrap it up naturally in character (the situation gets resolved, or you have to go), say goodbye, and then give me the RESUMEN DE CONVERSACIÓN without waiting for me to say finish. If I say finish earlier, stop and give it right away." +
       (weak.length ? " (Nota para el tutor: estoy reforzando " + weak.join(" y ") + "; crea situaciones donde tenga que usarlo.)" : "");
   }
+  function repeatSuggestion() {
+    var titles = B.scenes.map(function (x) { return x.title; });
+    var seen = {};
+    S.convs.forEach(function (c) { var i = titles.indexOf(c.scenario); if (i >= 0 && !seen[i]) seen[i] = c; });
+    var best = null;
+    Object.keys(seen).forEach(function (i) { var c = seen[i], ds = daysSince(c.date); if (ds >= 7 && (!best || ds > best.ds)) best = { i: +i, ds: ds, n: (c.items || []).length }; });
+    return best;
+  }
   function vConversar() {
-    var h = '<span class="eyebrow">Conversar · por voz en Claude</span><h1>¿De qué hablamos hoy?</h1>' + goalNote("c") + '<div class="stack">';
-    B.scenes.forEach(function (s, k) { h += '<button class="chip' + (k === S.scene ? " on" : "") + '" data-act="scene" data-k="' + k + '" aria-pressed="' + (k === S.scene) + '"><span>' + esc(s.title) + "</span><small>" + esc(s.who) + "</small></button>"; });
-    var tUrl = (S.state && S.state.tutorUrl) || "";
-    h += '</div><div class="card"><h3>1. Copia y abre el tutor</h3><textarea id="scene-text" rows="3" readonly>' + esc(sceneText()) + '</textarea>' +
+    var h = '<span class="eyebrow">Conversar · por voz en Claude</span><h1>¿De qué hablamos hoy?</h1>' + goalNote("c");
+    h += '<div class="seg"><button class="' + (S.convTab !== "min" ? "on" : "") + '" data-act="conv-tab" data-v="tutor">Con el tutor</button><button class="' + (S.convTab === "min" ? "on" : "") + '" data-act="conv-tab" data-v="min">1 minuto solo</button></div>';
+    if (S.convTab === "min") return h + vMinuto();
+    var rp = repeatSuggestion();
+    if (rp && rp.i !== S.scene) {
+      h += '<div class="note-ok"><strong>Repite un escenario</strong><span>Hace ' + rp.ds + ' días hiciste «' + esc(B.scenes[rp.i].title) + '» y tuviste ' + rp.n + (rp.n === 1 ? " error" : " errores") + '. Repetirlo es la forma más rápida de ganar fluidez.</span><button class="btn-soft btn-block" data-act="scene" data-k="' + rp.i + '">Elegir ese escenario</button></div>';
+    }
+    var sc = B.scenes[S.scene], tUrl = (S.state && S.state.tutorUrl) || "";
+    h += '<div class="card"><label for="scene-pick">Escenario</label><select id="scene-pick" data-act-change="scene">' + B.scenes.map(function (x, k) { return '<option value="' + k + '"' + (k === S.scene ? " selected" : "") + ">" + esc(x.title) + "</option>"; }).join("") + "</select>" +
+      '<p class="small muted">' + esc(sc.who) + '</p><textarea id="scene-text" hidden readonly>' + esc(sceneText()) + '</textarea>' +
       '<a class="btn btn-primary btn-block" data-act="go-tutor" href="' + esc(tUrl || "https://claude.ai/projects") + '" target="_blank" rel="noopener">Copiar escenario y abrir Claude</a>' +
-      '<p class="muted small">En Claude: pega el texto en un chat nuevo y activa el modo de voz. Dura unos 15 minutos y al final el tutor te da el resumen. Si quieres terminar antes, di "finish". Cuando llegue el resumen, cópialo y vuelve aquí.</p>' +
-      (tUrl ? '<button class="btn-dark" style="min-height:36px;padding:6px 12px;font-size:13px;align-self:flex-start" data-act="tutor-url-del">Cambiar enlace del tutor</button>'
-        : '<details><summary>Abrir directo tu proyecto "Tutor de inglés"</summary><div class="stack"><p class="muted small">En Claude abre tu proyecto, toca Compartir o los tres puntos y copia el enlace. Pégalo aquí una vez y el botón te llevará directo.</p><input id="tutor-url" type="text" placeholder="https://claude.ai/project/…"><button class="btn-soft btn-block" data-act="tutor-url-save">Guardar enlace</button></div></details>') + "</div>";
-    h += '<div class="card"><h3>2. Guarda tus errores</h3><button class="btn-primary btn-block" data-act="paste-summary">Pegar resumen y guardar</button>' +
-      '<details><summary>Pegarlo a mano</summary><div class="stack"><label for="paste">El texto que empieza con "RESUMEN DE CONVERSACIÓN"</label><textarea id="paste" rows="6" placeholder="Pega aquí el resumen del tutor"></textarea><button class="btn-soft btn-block" data-act="save-summary">Guardar errores</button></div></details>' +
+      '<p class="small muted">Pega el texto en un chat nuevo de tu proyecto "Tutor de inglés" y activa el modo de voz. Al final, copia el resumen y vuelve.</p></div>';
+    h += '<div class="card"><button class="btn-primary btn-block" data-act="paste-summary">Pegar resumen y guardar</button>' +
+      '<details><summary>Pegarlo a mano</summary><div class="stack"><textarea id="paste" rows="6" placeholder="El texto que empieza con RESUMEN DE CONVERSACIÓN"></textarea><button class="btn-soft btn-block" data-act="save-summary">Guardar errores</button></div></details>' +
       (S.pasteMsg ? '<p class="small muted">' + esc(S.pasteMsg) + "</p>" : "") + "</div>";
-    h += vMinuto();
-    h += '<details><summary>¿Primera vez? Instrucciones para crear el tutor</summary><div class="stack"><p class="muted">En claude.ai crea un proyecto llamado "Tutor de inglés" y pega esto en sus instrucciones.</p><textarea id="tutor-text" rows="8" readonly>' + esc(TUTOR) + '</textarea><button class="btn-soft btn-block" data-act="copy" data-src="tutor-text">Copiar instrucciones</button></div></details>';
+    if (S.lastSaved && S.lastSaved.length) {
+      h += '<div class="card"><h3>Ahora dilas bien, en voz alta</h3><p class="small muted">Una vez cada una. Decir la versión correcta te ayuda a que salga sola la próxima vez. También quedaron como tarjetas en Repaso.</p><div class="stack">' +
+        S.lastSaved.map(function (it) { return '<div class="mistake"><span><b>' + esc(it.correct || it.said) + "</b></span>" + (it.correct ? '<span class="muted small"><s>' + esc(it.said) + "</s></span>" : "") + "</div>"; }).join("") + "</div></div>";
+    }
     return h;
   }
 
@@ -714,7 +738,7 @@ nav.tabs a.on svg { color: var(--tc); stroke-width: 2.4; }
     }
     if (past.length) {
       h += '<details><summary>Tus audios anteriores <span class="muted small" style="margin-left:auto;font-weight:400">' + past.length + "</span></summary><div class=\"stack\">" + past.map(function (c) {
-        return '<div class="mistake"><span class="muted small">' + esc(c.date) + " · " + (c.items || []).length + " errores · " + String(c.text).split(/\s+/).length + " palabras</span><span>" + esc(c.text) + "</span></div>";
+        return '<div class="mistake"><span class="muted small">' + esc(c.date) + " · " + (c.items || []).length + ((c.items || []).length === 1 ? " error · " : " errores · ") + String(c.text).split(/\s+/).length + " palabras</span><span>" + esc(c.text) + "</span></div>";
       }).join("") + "</div></details>";
     }
     return h;
@@ -739,6 +763,7 @@ nav.tabs a.on svg { color: var(--tc); stroke-width: 2.4; }
       var doc = { date: today(), ts: Date.now(), scenario: "Audio de 1 minuto", items: items, text: txt };
       S.convs.unshift(doc);
       if (db) db.collection("convs").add(doc).catch(onDbError);
+      items.forEach(function (it) { putCard(cardFromConv(it)); });
       day().c++; touchStreak(); saveState();
       document.getElementById("min-text").value = "";
       S.minuto = { res: res, shift: (S.minuto || {}).shift }; render();
@@ -752,13 +777,17 @@ nav.tabs a.on svg { color: var(--tc); stroke-width: 2.4; }
   function saveSummary(txt) {
       var parsed = parseSummary(txt);
       if (!parsed.items.length) { S.pasteMsg = "No encontré errores en lo copiado. Revisa que hayas copiado el resumen que empieza con \"RESUMEN DE CONVERSACIÓN\"."; render(); return; }
-      var doc = { date: today(), ts: Date.now(), scenario: parsed.scenario || B.scenes[S.scene].title, items: parsed.items };
+      var scTitle = B.scenes.map(function (x) { return x.title; }).filter(function (t) { return parsed.scenario && parsed.scenario.toLowerCase().indexOf(t.toLowerCase()) >= 0; })[0] || B.scenes[S.scene].title;
+      var prevSame = S.convs.filter(function (c) { return c.scenario === scTitle; })[0];
+      var doc = { date: today(), ts: Date.now(), scenario: scTitle, items: parsed.items };
       S.convs.unshift(doc);
+      parsed.items.forEach(function (it) { putCard(cardFromConv(it)); });
+      S.lastSaved = parsed.items.filter(function (it) { return it.correct; }).slice(0, 8);
       if (db) db.collection("convs").add(doc).catch(onDbError);
       day().c++;
       touchStreak(); saveState();
       var pa = document.getElementById("paste"); if (pa) pa.value = "";
-      S.pasteMsg = "Guardé " + parsed.items.length + " errores. Ya aparecen en Progreso y Repaso.";
+      S.pasteMsg = "Guardé " + parsed.items.length + " errores como tarjetas." + (prevSame ? " La vez anterior en este escenario tuviste " + (prevSame.items || []).length + "." : "");
       render();
   }
   function parseSummary(txt) {
@@ -797,27 +826,41 @@ nav.tabs a.on svg { color: var(--tc); stroke-width: 2.4; }
       h += '<div class="card">';
       list.forEach(function (x) {
         var w = Math.round(100 * x.r.errors / max);
-        h += '<div class="stack" style="gap:6px"><div class="row" style="justify-content:space-between;flex-wrap:nowrap"><span style="min-width:0">' + esc(areaName(x.id)) + '</span><span class="muted small" style="white-space:nowrap">' + x.r.errors + " errores · " + x.r.correct + ' bien</span></div><div class="bar"><i class="' + (weight(x.id) < 1.5 ? "low" : "") + '" style="width:' + w + '%"></i></div></div>';
+        h += '<div class="stack" style="gap:6px"><div class="row" style="justify-content:space-between;flex-wrap:nowrap"><span style="min-width:0">' + esc(areaName(x.id)) + '</span><span class="muted small" style="white-space:nowrap">' + x.r.errors + (x.r.errors === 1 ? " error · " : " errores · ") + x.r.correct + ' bien</span></div><div class="bar"><i class="' + (weight(x.id) < 1.5 ? "low" : "") + '" style="width:' + w + '%"></i></div></div>';
       });
-      h += '<p class="small muted">Barra naranja: todavía lo practicas seguido. Azul: va mejorando y aparecerá menos.</p></div>';
+      h += '<p class="small muted">Naranja: todavía lo practicas seguido. Verde: va mejorando y aparecerá menos.</p></div>';
     } else {
       h += '<div class="card"><p class="muted">Aquí verás tus errores por tema cuando hagas la prueba de nivel o una ronda de práctica.</p><a class="btn btn-primary btn-block" href="#prueba">Hacer la prueba de nivel</a></div>';
     }
-    var convErr = [];
-    S.convs.forEach(function (c) { (c.items || []).forEach(function (it) { if (convErr.length < 10) convErr.push(it); }); });
-    h += '<div class="card"><h3>De tus conversaciones</h3>';
-    if (convErr.length) {
-      h += '<div class="stack">' + convErr.map(function (it) {
-        return '<div class="mistake"><span class="muted small">' + esc(it.type) + "</span>" + (it.correct ? "<span><s>" + esc(it.said) + "</s> → <b>" + esc(it.correct) + "</b></span>" : "<span>" + esc(it.said) + "</span>") + (it.rule ? '<span class="muted small">' + esc(it.rule) + "</span>" : "") + "</div>";
-      }).join("") + "</div>";
-    } else {
-      h += '<p class="muted">Cuando pegues el resumen de una conversación, tus errores aparecerán aquí y en los ejercicios nuevos.</p>';
+    var logd = (st.log || []).slice(); if (st.streak && st.streak.last && logd.indexOf(st.streak.last) < 0) logd.push(st.streak.last);
+    var cells = "", nDone = 0;
+    for (var di = 27; di >= 0; di--) {
+      var dd0 = new Date(); dd0.setDate(dd0.getDate() - di);
+      var key = dd0.getFullYear() + "-" + String(dd0.getMonth() + 1).padStart(2, "0") + "-" + String(dd0.getDate()).padStart(2, "0");
+      var on = logd.indexOf(key) >= 0; if (on) nDone++;
+      cells += '<i class="' + (on ? "on" : "") + (di === 0 ? " hoy" : "") + '" title="' + key + '"></i>';
     }
-    h += "</div>";
-    h += genBlock();
-    if (S.custom.length) h += '<p class="muted small">Tienes ' + S.custom.length + ' ejercicios creados con Claude en tu práctica. <button class="btn-dark" style="min-height:40px;padding:8px 12px;font-size:14px" data-act="clear-custom">Borrarlos</button></p>';
+    h += '<div class="card"><div class="day-head"><h3>Días practicados</h3><b>' + nDone + ' de 28</b></div><div class="cal">' + cells + '</div><p class="small muted">Las últimas 4 semanas. Racha actual: ' + ((st.streak && st.streak.count) || 0) + (((st.streak && st.streak.count) || 0) === 1 ? " día" : " días") + '.</p></div>';
+    var cardsAll = Object.keys(S.cards).map(function (k) { return S.cards[k]; });
+    if (cardsAll.length) {
+      var firm = cardsAll.filter(function (c) { return c.step >= 3; }).length;
+      h += '<div class="card"><div class="day-head"><h3>Tarjetas firmes</h3><b>' + firm + " de " + cardsAll.length + '</b></div><div class="progress"><i style="width:' + Math.round(100 * firm / cardsAll.length) + '%"></i></div><p class="small muted">Una tarjeta queda firme cuando la recuerdas 3 veces seguidas, con días de por medio.</p></div>';
+    }
+    h += '<div class="grid2"><a class="btn btn-dark" href="#prueba" data-act="retest">Prueba de nivel</a><a class="btn btn-dark" href="#ajustes">Ajustes</a></div>';
+    return h;
+  }
+
+  function vAjustes() {
+    var h = '<span class="eyebrow">Ajustes</span><h1>Ajustes</h1>';
     if (window.shellSettingsHtml) h += window.shellSettingsHtml();
-    h += '<div class="grid2"><a class="btn btn-dark" href="#prueba" data-act="retest">Prueba nueva</a><button class="btn-dark" data-act="theme">' + (theme === "dark" ? "Tema claro" : "Modo nocturno") + "</button></div>";
+    h += '<div class="card"><h3>Apariencia</h3><button class="btn-dark" data-act="theme">' + (theme === "dark" ? "Cambiar a tema claro" : "Cambiar a modo nocturno") + "</button></div>";
+    var tUrl = (S.state && S.state.tutorUrl) || "";
+    h += '<div class="card"><h3>Tutor de inglés en Claude</h3>' +
+      (tUrl ? '<p class="small muted">El botón de Conversar abre: ' + esc(tUrl) + '</p><button class="btn-dark" data-act="tutor-url-del">Quitar enlace</button>'
+        : '<p class="small muted">Pega el enlace de tu proyecto "Tutor de inglés" para que Conversar lo abra directo.</p><input id="tutor-url" type="text" placeholder="https://claude.ai/project/…"><button class="btn-soft btn-block" data-act="tutor-url-save">Guardar enlace</button>') +
+      '<details><summary>Instrucciones para crear el tutor</summary><div class="stack"><p class="muted small">En claude.ai crea un proyecto llamado "Tutor de inglés" y pega esto en sus instrucciones.</p><textarea id="tutor-text" rows="8" readonly>' + esc(TUTOR) + '</textarea><button class="btn-soft btn-block" data-act="copy" data-src="tutor-text">Copiar instrucciones</button></div></details>' +
+      (S.pasteMsg && /enlace/.test(S.pasteMsg) ? '<p class="small muted">' + esc(S.pasteMsg) + "</p>" : "") + "</div>";
+    if (S.custom.length) h += '<div class="card"><h3>Ejercicios creados con Claude</h3><p class="small muted">Tienes ' + S.custom.length + ' en tu práctica.</p><button class="btn-dark" data-act="clear-custom">Borrarlos</button></div>';
     return h;
   }
 
@@ -829,10 +872,15 @@ nav.tabs a.on svg { color: var(--tc); stroke-width: 2.4; }
     if (PRON[text]) { var w = text.split(" "), p = PRON[text].split(" "); return w.map(function (x, i) { return [x, p[i] || ""]; }); }
     return null;
   }
-  function sayHtml(pairs) {
-    return '<div class="say">' + pairs.map(function (x) { return "<span><b>" + esc(x[0]) + "</b><i>" + esc(x[1]) + "</i></span>"; }).join("") + "</div>";
+  // Marca la sílaba fuerte (la que lleva tilde) para que se vea de un vistazo.
+  function stressHtml(p) {
+    var t = esc(p), m = t.match(/[^aeiouáéíóú\s-]*[áéíóú][^aeiouáéíóú\s-]*/i);
+    return m ? t.replace(m[0], '<em class="stress">' + m[0] + "</em>") : t;
   }
-  var PRON_HELP = '<p class="small muted">Escrito como sonaría en español. La tilde marca la sílaba fuerte. "th" es con la lengua entre los dientes, "dh" igual pero con voz, y la "j" es suave, como un suspiro.</p>';
+  function sayHtml(pairs) {
+    return '<div class="say">' + pairs.map(function (x) { return "<span><b>" + esc(x[0]) + "</b><i>" + stressHtml(x[1]) + "</i></span>"; }).join("") + "</div>";
+  }
+  var PRON_HELP = '<p class="small muted">Escrito como sonaría en español. La sílaba fuerte va destacada: dila más fuerte y más larga. "th" es con la lengua entre los dientes, "dh" igual pero con voz, y la "j" es suave, como un suspiro.</p>';
   // Bloque para cualquier frase: si ya está, la muestra; si no, ofrece pedírsela a Claude.
   function pronBlock(texts, label) {
     texts = [].concat(texts);
@@ -870,12 +918,134 @@ nav.tabs a.on svg { color: var(--tc); stroke-width: 2.4; }
     return parts.map(function (x, i) { return x + (i < parts.length - 1 ? (ws[i] != null ? ws[i] : "") : ""); }).join("").replace(/\s+/g, " ").trim();
   }
 
+  // ---------- Inglés escuchado (series, podcasts, canciones) ----------
+  var LISTEN_GOAL = 180;
+  function weekStart() { var d = new Date(); var wd = (d.getDay() + 6) % 7; d.setDate(d.getDate() - wd); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
+  function weekMinutes() { var ws = weekStart(), L = S.state.inputLog || {}, n = 0; Object.keys(L).forEach(function (k) { if (k >= ws) n += L[k]; }); return n; }
+  function addMinutes(n) {
+    var L = S.state.inputLog || {}, t = today();
+    L[t] = Math.max(0, (L[t] || 0) + n);
+    var keys = Object.keys(L).sort(); while (keys.length > 70) delete L[keys.shift()];
+    S.state.inputLog = L; S.lastAdd = n; saveState(); render();
+  }
+  function listenCard(compact) {
+    var m = weekMinutes(), pc = Math.min(100, Math.round(100 * m / LISTEN_GOAL));
+    var hh = function (x) { return x >= 60 ? Math.floor(x / 60) + " h" + (x % 60 ? " " + (x % 60) + " min" : "") : x + " min"; };
+    var h = '<div class="card listen"><div class="day-head"><h3>Inglés escuchado esta semana</h3><b>' + hh(m) + " de " + hh(LISTEN_GOAL) + '</b></div><div class="progress"><i style="width:' + pc + '%"></i></div>' +
+      (compact ? "" : '<p class="small muted">Series con subtítulos en inglés, podcasts o canciones en el trayecto. Es lo que más te hace entender inglés rápido. Anota los minutos al terminar.</p>') +
+      '<div class="mins"><button class="btn-dark" data-act="mins" data-v="10">+10 min</button><button class="btn-dark" data-act="mins" data-v="20">+20 min</button><button class="btn-dark" data-act="mins" data-v="45">+45 min</button></div>' +
+      (S.lastAdd ? '<button class="link small" data-act="mins" data-v="' + (-S.lastAdd) + '">Deshacer +' + S.lastAdd + " min</button>" : "") + "</div>";
+    return h;
+  }
+
+  // ---------- Tarjetas con repaso espaciado ----------
+  // Cada error o frase útil es una tarjeta. Vuelve a los 1, 3, 7, 14, 30 y 60 días; si no te acuerdas, vuelve mañana.
+  var INTERVALS = [1, 3, 7, 14, 30, 60];
+  var REV_GOAL = 10;
+  function addDays(n) { var d = new Date(); d.setDate(d.getDate() + n); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
+  function cardId(kind, front, back) { return "k" + pronKey(kind + "|" + front + "|" + back).slice(1); }
+  function cardFromMistake(m) {
+    if (m.kind === "d") return m.correct ? { kind: "d", front: "", back: m.correct, why: m.why || "", area: "listening" } : null;
+    if (!m.correct) return null;
+    var hasGap = m.p && m.p.indexOf("___") >= 0;
+    if (hasGap) return { kind: "g", front: m.p, back: m.correct, why: m.why || "", area: m.area || "" };
+    if (m.p) return { kind: "g", front: m.p + "\n(elegiste: " + m.chose + ")", back: m.correct, why: m.why || "", area: m.area || "" };
+    return null;
+  }
+  function cardFromConv(it) {
+    if (!it || !it.said) return null;
+    if (/pronun/i.test(it.type || "")) return { kind: "p", front: it.said, back: it.rule || "", why: "", area: "" };
+    if (!it.correct) return null;
+    if (/vocab/i.test(it.type || "")) return { kind: "f", front: it.said, back: it.correct, why: it.rule || "", area: "" };
+    return { kind: "c", front: it.said, back: it.correct, why: it.rule || "", area: it.area || "" };
+  }
+  function putCard(c, due) {
+    if (!c || !c.back && c.kind !== "p") return null;
+    var id = cardId(c.kind, c.front, c.back);
+    if (S.cards[id]) return null;
+    var doc = { kind: c.kind, front: String(c.front).slice(0, 400), back: String(c.back).slice(0, 400), why: String(c.why || "").slice(0, 400), area: c.area || "", step: 0, due: due || addDays(1), ts: Date.now() };
+    S.cards[id] = doc;
+    if (db) db.doc("cards/" + id).set(doc).catch(onDbError);
+    return id;
+  }
+  // Pasa a tarjetas los errores que ya tenías, repartidos en varios días para no partir con 50 de golpe.
+  function syncCards() {
+    if (!S.loaded.cards || !S.loaded.mistakes || !S.loaded.convs) return;
+    var pending = [];
+    S.mistakes.slice().reverse().forEach(function (m) { var c = cardFromMistake(m); if (c) pending.push(c); });
+    S.convs.slice().reverse().forEach(function (cv) { (cv.items || []).forEach(function (it) { var c = cardFromConv(it); if (c) pending.push(c); }); });
+    var fresh = pending.filter(function (c) { return !S.cards[cardId(c.kind, c.front, c.back)]; });
+    if (!fresh.length) return;
+    var firstRun = !Object.keys(S.cards).length;
+    fresh.forEach(function (c, i) { putCard(c, firstRun ? addDays(Math.floor(i / 8)) : addDays(1)); });
+    render();
+  }
+  function dueCards() {
+    var t = today();
+    return Object.keys(S.cards).filter(function (id) { return S.cards[id].due <= t; })
+      .sort(function (a, b) { return S.cards[a].due < S.cards[b].due ? -1 : S.cards[a].due > S.cards[b].due ? 1 : S.cards[a].ts - S.cards[b].ts; });
+  }
+  function revGoal() { return Math.min(REV_GOAL, (day().r || 0) + dueCards().length); }
+  function gradeCard(id, ok) {
+    var c = S.cards[id]; if (!c) return;
+    c.step = ok ? Math.min(c.step + 1, INTERVALS.length) : 0;
+    c.due = addDays(ok ? INTERVALS[Math.min(c.step, INTERVALS.length) - 1] : 1);
+    c.last = today();
+    if (db) db.doc("cards/" + id).set(JSON.parse(JSON.stringify(c))).catch(onDbError);
+    var d = day(); d.r = (d.r || 0) + 1;
+    touchStreak(); saveState();
+    S.rev = null; render();
+  }
+  function cardFront(c) {
+    if (c.kind === "d") return '<span class="muted small">Dictado</span><p class="prompt">¿Qué dice?</p><button class="btn-dark" data-act="card-say">Escuchar</button>';
+    if (c.kind === "p") return '<span class="muted small">Pronunciación</span><p class="prompt">¿Cómo se pronuncia «' + esc(c.front) + '»?</p>';
+    if (c.kind === "f") return '<span class="muted small">Frase útil</span><p class="prompt">¿Cómo lo dirías en inglés?</p><p>' + esc(c.front) + "</p>";
+    if (c.kind === "c") return '<span class="muted small">De tus conversaciones' + (c.area ? " · " + esc(areaName(c.area)) : "") + '</span><p class="prompt">Corrige la frase</p><p><s>' + esc(c.front) + "</s></p>";
+    var lines = String(c.front).split("\n");
+    return '<span class="muted small">' + esc(areaName(c.area)) + '</span><p class="prompt">' + esc(lines[0]) + "</p>" + (lines[1] ? '<p class="small muted">' + esc(lines[1]) + "</p>" : "") + '<p class="small muted">¿Qué va en el espacio?</p>';
+  }
+  function cardBack(c) {
+    var ans = c.kind === "g" && c.front.indexOf("___") >= 0 ? fill(c.front.split("\n")[0], c.back) : "<b>" + esc(c.back) + "</b>";
+    return '<div class="answer"><span>' + ans + "</span>" + (c.why ? '<span class="muted small">' + esc(c.why) + "</span>" : "") + "</div>";
+  }
+  function vCards() {
+    var due = dueCards(), d = day(), done = d.r || 0, goal = revGoal();
+    var h = "";
+    if (!due.length) {
+      h += '<div class="card"><h3>' + (done ? "Repaso de hoy listo" : "No tienes tarjetas para hoy") + '</h3><p class="muted">' + (done ? "Repasaste " + done + (done === 1 ? " tarjeta" : " tarjetas") + ". " : "") + 'Mañana vuelven las que tocan. Cada error que cometes se convierte en tarjeta solo.</p></div>';
+    } else {
+      var id = S.rev && S.cards[S.rev.id] && S.cards[S.rev.id].due <= today() ? S.rev.id : due[0];
+      if (!S.rev || S.rev.id !== id) S.rev = { id: id, shown: false };
+      var c = S.cards[id];
+      h += '<div class="day-head"><span class="small muted">Hoy ' + Math.min(done, goal) + " de " + goal + '</span><span class="small muted">' + due.length + (due.length === 1 ? " pendiente" : " pendientes") + "</span></div>" +
+        '<div class="progress"><i style="width:' + (goal ? Math.round(100 * Math.min(done, goal) / goal) : 100) + '%"></i></div>';
+      h += '<div class="card flash">' + cardFront(c) + (S.rev.shown ? cardBack(c) : "") + "</div>";
+      if (!S.rev.shown) h += '<button class="btn-primary btn-block" data-act="card-show">Ver respuesta</button><p class="small muted">Primero intenta decirla en voz alta.</p>';
+      else h += '<div class="grid2"><button class="btn-dark" data-act="card-grade" data-v="0">No me acordé</button><button class="btn-primary" data-act="card-grade" data-v="1">Me acordé</button></div>' +
+        '<p class="small muted">' + (c.step < INTERVALS.length ? "Si te acordaste vuelve en " + INTERVALS[Math.min(c.step, INTERVALS.length - 1)] + (INTERVALS[Math.min(c.step, INTERVALS.length - 1)] === 1 ? " día" : " días") + "; si no, mañana." : "Ya casi la dominas.") + "</p>";
+    }
+    h += '<details><summary>Agregar una frase útil</summary><div class="stack"><p class="small muted">Una frase que quieras usar: de una serie, una canción o el trabajo.</p>' +
+      '<label for="ph-es">Qué quieres decir (en español)</label><input id="ph-es" data-keep="1" maxlength="160" placeholder="Ej: valió la pena">' +
+      '<label for="ph-en">Cómo se dice en inglés</label><input id="ph-en" data-keep="1" maxlength="160" placeholder="Ej: it was worth it">' +
+      '<button class="btn-soft btn-block" data-act="phrase-add">Guardar frase</button>' + (S.phraseMsg ? '<p class="small muted">' + esc(S.phraseMsg) + "</p>" : "") + "</div></details>";
+    var all = Object.keys(S.cards).map(function (k) { return S.cards[k]; });
+    if (all.length) {
+      var learned = all.filter(function (c) { return c.step >= 3; }).length;
+      h += '<details><summary>Todas tus tarjetas <span class="muted small" style="margin-left:auto;font-weight:400">' + all.length + " · " + learned + " firmes</span></summary><div class=\"stack\">" +
+        all.sort(function (a, b) { return b.ts - a.ts; }).slice(0, 60).map(function (c) {
+          return '<div class="mistake"><span class="muted small">' + ({ g: "Gramática", c: "Conversación", d: "Dictado", f: "Frase útil", p: "Pronunciación" }[c.kind] || "") + " · vuelve el " + esc(c.due) + "</span><span>" + (c.kind === "c" || c.kind === "f" ? "<s>" + esc(c.front) + "</s> → " : "") + (c.kind === "g" && c.front.indexOf("___") >= 0 ? fill(c.front.split("\n")[0], c.back) : "<b>" + esc(c.back) + "</b>") + "</span></div>";
+        }).join("") + "</div></details>";
+    }
+    return h;
+  }
+
   // ---------- Repaso: errores y guías ----------
   var G = window.GUIAS || {};
   function logMistake(m) {
     m.ts = Date.now(); m.date = today();
     S.mistakes.unshift(m); if (S.mistakes.length > 150) S.mistakes.pop();
     if (db) db.collection("mistakes").add(m).catch(onDbError);
+    if (S.loaded.cards) putCard(cardFromMistake(m));
   }
   function guideOrder() {
     var ids = Object.keys(G);
@@ -894,10 +1064,11 @@ nav.tabs a.on svg { color: var(--tc); stroke-width: 2.4; }
     g.sections.forEach(function (sec) {
       h += '<div class="card guide"><h3>' + esc(sec.h) + "</h3><p>" + esc(sec.t) + "</p>" + (sec.ej || []).map(function (e) { var pp = pronPairs(e[0]); return '<div class="ex">' + (pp ? sayHtml(pp) : "<span>" + esc(e[0]) + "</span>") + "<span>" + esc(e[1]) + "</span></div>"; }).join("") + "</div>";
     });
-    var mine = S.mistakes.filter(function (m) { return m.area === id && m.kind !== "d"; }).slice(0, 5);
-    S.convs.forEach(function (c) { (c.items || []).forEach(function (it) { if (it.area === id && mine.length < 8) mine.push({ kind: "c", area: id, date: c.date, said: it.said, correct: it.correct, why: it.rule }); }); });
+    var mine = Object.keys(S.cards).map(function (k) { return S.cards[k]; }).filter(function (c) { return c.area === id && (c.kind === "g" || c.kind === "c"); }).slice(0, 8);
     if (mine.length) {
-      h += '<div class="card"><h3>Tus errores en este tema</h3><div class="stack">' + mine.map(mistakeHtml).join("") + "</div></div>";
+      h += '<div class="card"><h3>Tus errores en este tema</h3><div class="stack">' + mine.map(function (c) {
+        return '<div class="mistake">' + (c.kind === "c" ? "<span><s>" + esc(c.front) + "</s> → <b>" + esc(c.back) + "</b></span>" : "<span>" + (c.front.indexOf("___") >= 0 ? fill(c.front.split("\n")[0], c.back) : esc(c.front.split("\n")[0]) + " → <b>" + esc(c.back) + "</b>") + "</span>") + (c.why ? '<span class="muted small">' + esc(c.why) + "</span>" : "") + "</div>";
+      }).join("") + "</div></div>";
     }
     if (id !== "listening") h += '<a class="btn btn-primary btn-block" href="#practicar">Practicar ahora</a>';
     else h += '<a class="btn btn-primary btn-block" href="#oido">Practicar el oído</a>';
@@ -923,46 +1094,19 @@ nav.tabs a.on svg { color: var(--tc); stroke-width: 2.4; }
   }
   function vRepaso() {
     if (S.guide && G[S.guide]) return vGuide(S.guide);
-    var h = '<span class="eyebrow">Repaso</span><h1>' + (S.repTab === "guias" ? "Guías por tema" : "Tus errores") + "</h1>";
-    h += '<div class="seg"><button class="' + (S.repTab !== "guias" ? "on" : "") + '" data-act="rep-tab" data-v="errores">Mis errores</button><button class="' + (S.repTab === "guias" ? "on" : "") + '" data-act="rep-tab" data-v="guias">Guías</button></div>';
-    if (S.repTab === "guias") {
-      var order = guideOrder();
-      var rec = order.filter(function (x) { return x.e > 0; }).slice(0, 3);
-      if (rec.length) {
-        h += '<div class="card"><h3>Te recomiendo leer primero</h3><p class="small muted">Son los temas donde más te equivocas.</p><div class="stack">' + rec.map(function (x) {
-          return '<button class="chip" data-act="open-guide" data-v="' + x.id + '"><span>' + esc(G[x.id].title) + "</span><small>" + x.e + (x.e === 1 ? " error" : " errores") + "</small></button>";
-        }).join("") + "</div></div>";
-      }
-      h += '<div class="card"><h3>Todas las guías</h3><div class="stack">' + Object.keys(G).map(function (id) {
-        return '<button class="chip" data-act="open-guide" data-v="' + id + '"><span>' + esc(G[id].title) + "</span><small>" + esc(G[id].intro.split(". ")[0].slice(0, 90)) + "…</small></button>";
+    var h = '<span class="eyebrow">Repaso</span><h1>' + (S.repTab === "guias" ? "Guías por tema" : "Tus tarjetas") + "</h1>";
+    h += '<div class="seg"><button class="' + (S.repTab !== "guias" ? "on" : "") + '" data-act="rep-tab" data-v="tarjetas">Tarjetas</button><button class="' + (S.repTab === "guias" ? "on" : "") + '" data-act="rep-tab" data-v="guias">Guías</button></div>';
+    if (S.repTab !== "guias") return h + vCards();
+    var order = guideOrder();
+    var rec = order.filter(function (x) { return x.e > 0; }).slice(0, 3);
+    if (rec.length) {
+      h += '<div class="card"><h3>Te recomiendo leer primero</h3><div class="stack">' + rec.map(function (x) {
+        return '<button class="chip" data-act="open-guide" data-v="' + x.id + '"><span>' + esc(G[x.id].title) + "</span><small>" + x.e + (x.e === 1 ? " error" : " errores") + "</small></button>";
       }).join("") + "</div></div>";
-      return h;
     }
-    // Mis errores
-    var gm = S.mistakes.filter(function (m) { return m.kind !== "d"; });
-    var dm = S.mistakes.filter(function (m) { return m.kind === "d"; });
-    if (!S.mistakes.length) {
-      h += '<div class="card"><p class="muted">Desde ahora cada error queda guardado aquí con la frase, lo que elegiste y la respuesta correcta. Los errores de antes solo quedaron como conteo por tema, y los ves en Progreso.</p><a class="btn btn-primary btn-block" href="#practicar">Hacer una ronda</a></div>';
-    }
-    if (gm.length) {
-      var byArea = {};
-      gm.forEach(function (m) { (byArea[m.area] = byArea[m.area] || []).push(m); });
-      var areas = Object.keys(byArea).sort(function (a, b) { return byArea[b].length - byArea[a].length; });
-      areas.forEach(function (a) {
-        var list = byArea[a];
-        h += '<details' + (a === areas[0] ? " open" : "") + '><summary>' + esc(areaName(a)) + ' <span class="muted small" style="margin-left:auto;font-weight:400">' + list.length + (list.length === 1 ? " error" : " errores") + '</span></summary><div class="stack">' + guideBtn(a, "Leer la guía de " + esc(areaName(a))) + list.slice(0, 8).map(mistakeHtml).join("") + "</div></details>";
-      });
-    }
-    if (dm.length) {
-      h += '<details><summary>Dictado <span class="muted small" style="margin-left:auto;font-weight:400">' + dm.length + (dm.length === 1 ? " frase" : " frases") + '</span></summary><div class="stack">' + guideBtn("listening", "Leer la guía de oído") + dm.slice(0, 8).map(mistakeHtml).join("") + "</div></details>";
-    }
-    var convErr = [];
-    S.convs.forEach(function (c) { (c.items || []).forEach(function (it) { if (convErr.length < 12) convErr.push(it); }); });
-    if (convErr.length) {
-      h += '<details><summary>Conversaciones <span class="muted small" style="margin-left:auto;font-weight:400">' + convErr.length + '</span></summary><div class="stack">' + convErr.map(function (it) {
-        return '<div class="mistake"><span class="muted small">' + esc(it.type) + (it.area ? " · " + esc(areaName(it.area)) : "") + "</span>" + (it.correct ? "<span><s>" + esc(it.said) + "</s> → <b>" + esc(it.correct) + "</b></span>" : "<span>" + esc(it.said) + "</span>") + (it.rule ? '<span class="muted small">' + esc(it.rule) + "</span>" : "") + (it.area ? guideBtn(it.area) : "") + "</div>";
-      }).join("") + "</div></details>";
-    }
+    h += '<details><summary>Todas las guías</summary><div class="stack">' + Object.keys(G).map(function (id) {
+      return '<button class="chip" data-act="open-guide" data-v="' + id + '"><span>' + esc(G[id].title) + "</span></button>";
+    }).join("") + "</div></details>";
     return h;
   }
 
@@ -993,7 +1137,7 @@ nav.tabs a.on svg { color: var(--tc); stroke-width: 2.4; }
         return '<button class="chip" data-act="song-open" data-v="' + esc(x._id) + '"><span>' + esc(x.title) + "</span><small>" + esc(x.artist || "") + " · " + songLines(x.text).length + " versos</small></button>";
       }).join("") + "</div></div>";
     }
-    h += '<div class="card"><h3>Agregar una canción</h3><p class="muted small">Elige una canción, búscala en Google, copia la letra completa y pégala aquí. Queda guardada solo en tu app.</p>' +
+    h += '<details' + (S.songs.length ? "" : " open") + '><summary>Agregar una canción</summary><div class="stack"><p class="muted small">Elige una canción, búscala en Google, copia la letra completa y pégala aquí.</p>' +
       '<label for="song-pick">Elige una canción de la radio</label><select id="song-pick" data-keep="1"><option value="">Elegir…</option>' + SONG_LIST.map(function (x, i) { return '<option value="' + i + '">' + esc(x[0]) + " · " + esc(x[1]) + "</option>"; }).join("") + "</select>" +
       '<button class="btn-soft btn-block" data-act="song-copy">Copiar para Google</button>' +
       '<p class="small muted">' + esc(S.copyMsg || "Copia el título con la palabra lyrics, pégalo en Google y copia la letra completa.") + '</p>' +
@@ -1048,7 +1192,7 @@ nav.tabs a.on svg { color: var(--tc); stroke-width: 2.4; }
     if (L.busy) return '<p class="small muted">Claude está revisando estos versos…</p>';
     if (L.err) return '<p class="small muted">' + esc(L.err) + "</p>";
     var r = L.res, h = '<div class="explain">';
-    h += (r.lines || []).map(function (x) { return '<div class="mistake"><span style="font-weight:600">' + esc(x.en) + "</span><span>" + esc(x.es) + "</span>" + (x.say ? '<span class="small" style="color:var(--accent-fg)">' + esc(x.say) + "</span>" : "") + "</div>"; }).join("");
+    h += (r.lines || []).map(function (x, i) { return '<div class="mistake"><span style="font-weight:600">' + esc(x.en) + "</span><span>" + esc(x.es) + "</span>" + (x.say ? '<span class="small" style="color:var(--accent-fg)">' + esc(x.say) + "</span>" : "") + (x.en && x.es ? '<button class="btn-dark" style="min-height:34px;padding:4px 10px;font-size:13px;align-self:flex-start" data-act="lyric-save" data-v="' + i + '">Guardar como frase útil</button>' : "") + "</div>"; }).join("");
     if (r.notes && r.notes.length) h += r.notes.map(function (n) { return '<p class="small">' + esc(n) + "</p>"; }).join("");
     return h + '<button class="btn-dark" style="min-height:36px;padding:6px 12px;font-size:14px;align-self:flex-start" data-act="lyric-close">Cerrar</button></div>';
   }
@@ -1080,18 +1224,20 @@ nav.tabs a.on svg { color: var(--tc); stroke-width: 2.4; }
   // ---------- render ----------
   var LINES = {
     inicio: { n: "Trayecto", c: "#0B8EA8", b: "T", s: "Tu recorrido de hoy" },
-    practicar: { n: "Gramática", c: "#E0392B", b: "1" },
+    practicar: { n: "Gramática", c: "#E0392B", b: "1", h: "Elige la correcta" },
     oido: { n: "Oído", c: "#F2A900", b: "2", dark: true },
     conversar: { n: "Conversar", c: "#1F6FEB", b: "3" },
     repaso: { n: "Repaso", c: "#7A4BD6", b: "4" },
     progreso: { n: "Progreso", c: "#14995A", b: "5" },
     prueba: { n: "Prueba de nivel", c: "#14995A", b: "5" },
-    canciones: { n: "Canciones", c: "#F2621F", b: "♪" }
+    ajustes: { n: "Ajustes", c: "#14995A", b: "5" },
+    canciones: { n: "Canciones", c: "#F2621F", b: "♪" },
+    _: {}
   };
   var TABLINE = { inicio: "inicio", practicar: "practicar", oido: "oido", conversar: "conversar", repaso: "repaso", progreso: "progreso" };
   function bandHtml(v, sub, h1, extra) {
     var L = LINES[v], keys = ["practicar", "oido", "conversar", "repaso", "progreso"], here = keys.indexOf(v);
-    var nd = v === "inicio" ? 4 : 5, dots = "";
+    var nd = v === "inicio" ? TASKS.length + 1 : 5, dots = "";
     for (var i = 0; i < nd; i++) dots += '<i class="' + (v !== "inicio" && i === here ? "here" : "") + '"></i>';
     return '<div class="in"><div class="tag"><span class="badge">' + (v === "inicio" ? '<svg viewBox="8 4 56 58" width="22" height="22" aria-hidden="true"><path d="M12 17a9 9 0 0 1 9-9h30a9 9 0 0 1 9 9v22a9 9 0 0 1-9 9H33l-12 11v-11a9 9 0 0 1-9-9z" fill="#0B8EA8"/><path d="M20 28h32" stroke="#fff" stroke-width="6" stroke-linecap="round"/><circle cx="36" cy="28" r="6.5" fill="#0B8EA8" stroke="#F2A900" stroke-width="4"/></svg>' : L.b) + '</span><span>' + (v === "inicio" ? "Línea Trayecto" : "Línea " + L.b + "\u00a0\u00a0·\u00a0\u00a0" + L.n) + (sub ? '<span class="sub">\u00a0\u00a0·\u00a0\u00a0' + esc(sub) + "</span>" : "") + "</span></div>" + (h1 || "") + (extra || "") + '</div><div class="dots">' + dots + "</div>";
   }
@@ -1108,7 +1254,8 @@ nav.tabs a.on svg { color: var(--tc); stroke-width: 2.4; }
   function trainF() {
     if (!S.state.placement) return 0;
     var dd = day(), f = 0;
-    TASKS.forEach(function (t) { f += Math.min(1, dd[t.key] / GOAL[t.key]); });
+    GOAL.r = revGoal();
+    TASKS.forEach(function (t) { f += GOAL[t.key] ? Math.min(1, (dd[t.key] || 0) / GOAL[t.key]) : 1; });
     return f / TASKS.length;
   }
   function showArrive() {
@@ -1116,7 +1263,7 @@ nav.tabs a.on svg { color: var(--tc); stroke-width: 2.4; }
     var st = S.state.streak || {};
     var cols = ["#E0392B", "#F2A900", "#1F6FEB", "#7A4BD6", "#14995A", "#FFFFFF"], cf = "";
     for (var i = 0; i < 36; i++) cf += '<i class="cf" style="left:' + ((i * 37) % 100) + '%;background:' + cols[i % cols.length] + ';animation-delay:' + (1.6 + (i % 9) * 0.12).toFixed(2) + 's"></i>';
-    el.innerHTML = cf + '<div class="sign">Estación final\u00a0\u00a0·\u00a0\u00a0Día completo</div><div class="track"><span class="st-end"></span><div class="big">' + TRAIN_SVG + '</div></div><h2>Llegaste a destino</h2><p>Hiciste Gramática, Oído y Conversar. ' + (st.count > 1 ? "Llevas " + st.count + " días seguidos: no cortes la cadena." : "Mañana sigue el recorrido.") + '</p><button class="btn" data-act="arrive-close">Bajarme del tren</button>';
+    el.innerHTML = cf + '<div class="sign">Estación final\u00a0\u00a0·\u00a0\u00a0Día completo</div><div class="track"><span class="st-end"></span><div class="big">' + TRAIN_SVG + '</div></div><h2>Llegaste a destino</h2><p>Hiciste Gramática, Oído, Conversar y Repaso. ' + (st.count > 1 ? "Llevas " + st.count + " días seguidos: no cortes la cadena." : "Mañana sigue el recorrido.") + '</p><button class="btn" data-act="arrive-close">Bajarme del tren</button>';
     el.hidden = false;
   }
   function render() {
@@ -1125,7 +1272,8 @@ nav.tabs a.on svg { color: var(--tc); stroke-width: 2.4; }
     var dictVal = document.getElementById("dict-input"); if (dictVal && S.dict) S.dict.text = dictVal.value;
     var pasteEl = document.getElementById("paste"); var pasteVal = pasteEl ? pasteEl.value : null;
     var kept = {}; document.querySelectorAll("[data-keep]").forEach(function (x) { kept[x.id] = x.value; });
-    var html = v === "inicio" ? vInicio() : v === "practicar" ? vPracticar() : v === "oido" ? vOido() : v === "conversar" ? vConversar() : v === "progreso" ? vProgreso() : v === "repaso" ? vRepaso() : v === "canciones" ? vCanciones() : vPrueba();
+    var html = v === "inicio" ? vInicio() : v === "practicar" ? vPracticar() : v === "oido" ? vOido() : v === "conversar" ? vConversar() : v === "progreso" ? vProgreso() : v === "repaso" ? vRepaso() : v === "canciones" ? vCanciones() : v === "ajustes" ? vAjustes() : vPrueba();
+    if (v === "oido") html += listenCard(false) + '<a class="task" href="#canciones" style="border-left:6px solid #F2621F"><b class="num" style="background:#F2621F;color:#fff">♪</b><span><strong>Canciones</strong><small>Completa la letra de canciones de la radio</small></span></a>';
     app.innerHTML = html;
     var L = LINES[v] || LINES.inicio, root = document.documentElement;
     root.style.setProperty("--lc", L.c); root.style.setProperty("--on-lc", L.dark ? "#1A1A1A" : "#FFFFFF");
@@ -1146,8 +1294,9 @@ nav.tabs a.on svg { color: var(--tc); stroke-width: 2.4; }
       else {
         var eb = app.querySelector(":scope > .eyebrow"), h1 = app.querySelector(":scope > h1");
         var sub = eb ? eb.textContent.split("·").slice(1).join("·").trim() : "";
+        if (sub === L.n) sub = "";
         if (eb) eb.remove();
-        var h1h = h1 ? h1.outerHTML : "<h1>" + esc(L.n) + "</h1>"; if (h1) h1.remove();
+        var h1h = h1 ? h1.outerHTML : "<h1>" + esc(L.h || L.n) + "</h1>"; if (h1) h1.remove();
         band.innerHTML = bandHtml(v, sub, h1h);
       }
     }
@@ -1161,7 +1310,7 @@ nav.tabs a.on svg { color: var(--tc); stroke-width: 2.4; }
     if (pasteVal) { var pe = document.getElementById("paste"); if (pe) pe.value = pasteVal; }
     Object.keys(kept).forEach(function (id) { var x = document.getElementById(id); if (x && kept[id]) x.value = kept[id]; });
     if (focusId) { var f = document.getElementById(focusId); if (f) f.focus(); }
-    document.querySelectorAll("nav.tabs a").forEach(function (a) { var on = a.getAttribute("data-tab") === (v === "prueba" ? "progreso" : v === "canciones" ? "inicio" : v); a.classList.toggle("on", on); if (on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
+    document.querySelectorAll("nav.tabs a").forEach(function (a) { var on = a.getAttribute("data-tab") === (v === "prueba" || v === "ajustes" ? "progreso" : v === "canciones" ? "oido" : v); a.classList.toggle("on", on); if (on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
   }
   function syncPlayer() {
     var dock = document.getElementById("dock"); if (!dock) return;
@@ -1176,6 +1325,7 @@ nav.tabs a.on svg { color: var(--tc); stroke-width: 2.4; }
 
   // ---------- acciones ----------
   document.addEventListener("change", function (e) {
+    if (e.target && e.target.id === "scene-pick") { S.scene = +e.target.value || 0; render(); return; }
     if (e.target && e.target.id === "song-pick") {
       var sx = SONG_LIST[+e.target.value]; if (!sx || !e.target.value) return;
       var t = document.getElementById("song-title"), a = document.getElementById("song-artist");
@@ -1228,6 +1378,7 @@ nav.tabs a.on svg { color: var(--tc); stroke-width: 2.4; }
     else if (act === "next-dict") { var di = document.getElementById("dict-input"); if (di) di.value = ""; S.dict = { line: pickLine(), slow: S.dict.slow, text: "", checked: false }; render(); window.scrollTo(0, 0); }
     else if (act === "arrive-close") { var ar = document.getElementById("arrive"); if (ar) { ar.hidden = true; ar.innerHTML = ""; } if (view() !== "inicio") location.hash = "#inicio"; }
     else if (act === "scene") { S.scene = k; render(); }
+    else if (act === "conv-tab") { S.convTab = el.getAttribute("data-v"); render(); }
     else if (act === "copy") {
       var src = document.getElementById(el.getAttribute("data-src"));
       var label = el.textContent;
@@ -1317,6 +1468,21 @@ nav.tabs a.on svg { color: var(--tc); stroke-width: 2.4; }
     }
     else if (act === "lyric") { explainLyric(); }
     else if (act === "pron") { try { fetchPron(JSON.parse(el.getAttribute("data-v"))); } catch (er) {} }
+    else if (act === "mins") { var mv = +el.getAttribute("data-v"); addMinutes(mv); if (mv < 0) { S.lastAdd = 0; render(); } }
+    else if (act === "card-show") { if (S.rev) S.rev.shown = true; render(); }
+    else if (act === "card-grade") { if (S.rev) gradeCard(S.rev.id, el.getAttribute("data-v") === "1"); }
+    else if (act === "card-say") { var cs = S.rev && S.cards[S.rev.id]; if (cs) speak(cs.back); }
+    else if (act === "phrase-add") {
+      var pes = (document.getElementById("ph-es").value || "").trim(), pen = (document.getElementById("ph-en").value || "").trim();
+      if (!pes || !pen) { S.phraseMsg = "Escribe las dos partes: en español y en inglés."; render(); return; }
+      var pid = putCard({ kind: "f", front: pes, back: pen }, addDays(1));
+      document.getElementById("ph-es").value = ""; document.getElementById("ph-en").value = "";
+      S.phraseMsg = pid ? "Guardada. Te la pregunto mañana." : "Esa frase ya estaba guardada."; render();
+    }
+    else if (act === "lyric-save") {
+      var li = S.lyric && S.lyric.res && (S.lyric.res.lines || [])[+el.getAttribute("data-v")];
+      if (li) { putCard({ kind: "f", front: li.es, back: li.en }, addDays(1)); el.textContent = "Guardada en tus tarjetas"; el.disabled = true; }
+    }
     else if (act === "rep-tab") { S.repTab = el.getAttribute("data-v"); S.guide = null; render(); window.scrollTo(0, 0); }
     else if (act === "open-guide") { S.repTab = "guias"; S.guide = el.getAttribute("data-v"); if (location.hash !== "#repaso") location.hash = "#repaso"; render(); window.scrollTo(0, 0); }
     else if (act === "close-guide") { S.guide = null; render(); window.scrollTo(0, 0); }
@@ -1370,10 +1536,11 @@ nav.tabs a.on svg { color: var(--tc); stroke-width: 2.4; }
         render();
       }, function () {});
       db.collection("areas").onSnapshot(function (q) { var a = {}; q.docs.forEach(function (d) { a[d.id] = d.data(); }); S.areas = JSON.parse(JSON.stringify(a)); render(); }, function () {});
-      db.collection("convs").orderBy("ts", "desc").limit(20).onSnapshot(function (q) { S.convs = q.docs.map(function (d) { return d.data(); }); render(); }, function () {});
+      db.collection("convs").orderBy("ts", "desc").limit(40).onSnapshot(function (q) { S.convs = q.docs.map(function (d) { return d.data(); }); S.loaded.convs = true; syncCards(); render(); }, function () {});
       db.collection("pron").limit(500).onSnapshot(function (q) { q.docs.forEach(function (d) { var x = d.data(); try { if (x.t && x.w) S.pron[x.t] = JSON.parse(x.w); } catch (er) {} }); render(); }, function () {});
       db.collection("songs").orderBy("ts", "desc").limit(50).onSnapshot(function (q) { S.songs = q.docs.map(function (d) { var x = JSON.parse(JSON.stringify(d.data())); x._id = d.id; return x; }); render(); }, function () {});
-      db.collection("mistakes").orderBy("ts", "desc").limit(150).onSnapshot(function (q) { S.mistakes = q.docs.map(function (d) { return JSON.parse(JSON.stringify(d.data())); }); render(); }, function () {});
+      db.collection("mistakes").orderBy("ts", "desc").limit(150).onSnapshot(function (q) { S.mistakes = q.docs.map(function (d) { return JSON.parse(JSON.stringify(d.data())); }); S.loaded.mistakes = true; syncCards(); render(); }, function () {});
+      db.collection("cards").limit(2000).onSnapshot(function (q) { var m = {}; q.docs.forEach(function (d) { m[d.id] = JSON.parse(JSON.stringify(d.data())); }); S.cards = m; S.loaded.cards = true; syncCards(); render(); }, function () {});
       db.collection("custom").limit(400).onSnapshot(function (q) { S.custom = q.docs.map(function (d) { var x = JSON.parse(JSON.stringify(d.data())); x._id = d.id; return x; }); render(); }, function () {});
     });
   } else { S.dbStatus = "off"; render(); }
