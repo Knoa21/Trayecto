@@ -3,6 +3,8 @@
 // así el resto de la app no cambia.
 (function () {
   "use strict";
+  // Versión de la app: súbela en cada publicación (1.1 → 1.2 para cambios pequeños, 2.0 para cambios grandes).
+  var APP_VERSION = "1.1";
   var CFG = window.TRAYECTO_FIREBASE || null;
   var KEY_STORE = "trayecto-api-key", MODEL_STORE = "trayecto-model";
   var MODELS = [
@@ -111,6 +113,7 @@
     }
   };
 
+  window.TRAYECTO_VERSION = APP_VERSION;
   window.claude = {
     use: function (name) {
       if (name === "db") return dbPromise;
@@ -131,7 +134,8 @@
       '<label for="api-model">Modelo</label><select id="api-model" data-act-change="model">' + MODELS.map(function (m) { return '<option value="' + m.id + '"' + (m.id === model ? " selected" : "") + ">" + esc(m.name) + "</option>"; }).join("") + "</select>" +
       '<label for="imp-file">Traspasar progreso desde la versión anterior</label><input id="imp-file" type="file" accept="application/json,.json"><button class="btn-soft btn-block" data-act="import">Importar progreso</button>' +
       (msg ? '<p class="small muted">' + esc(msg) + "</p>" : "") +
-      (user ? '<button class="btn-dark" data-act="logout">Cerrar sesión</button>' : "") + "</div>";
+      (user ? '<button class="btn-dark" data-act="logout">Cerrar sesión</button>' : "") +
+      '<p class="small muted" style="text-align:center;margin-top:12px">Trayecto versión ' + APP_VERSION + "</p></div>";
   };
   document.addEventListener("change", function (e) {
     if (e.target && e.target.id === "api-model") { lsSet(MODEL_STORE, e.target.value); msg = "Modelo cambiado."; rerender(); }
