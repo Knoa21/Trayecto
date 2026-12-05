@@ -57,12 +57,25 @@
   } else { showGate(""); dbResolve(null); }
 
   // ---------- Claude (API) ----------
-  var sdkPromise = null;
-  function client() {
+  // Llama directo a la API de Claude con fetch (sin cargar librerías de terceros que podrían leer la key).
+  function callClaude(body) {
     var key = lsGet(KEY_STORE);
     if (!key) return Promise.reject({ code: "no_key" });
-    sdkPromise = sdkPromise || import("https://cdn.jsdelivr.net/npm/@anthropic-ai/sdk@1.12.0/+esm");
-    return sdkPromise.then(function (m) { var A = m.default || m.Anthropic; return new A({ apiKey: key, dangerouslyAllowBrowser: true }); });
+    return fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-api-key": key,
+        "anthropic-version": "2023-06-01",
+        "anthropic-dangerous-direct-browser-access": "true"
+      },
+      body: JSON.stringify(body)
+    }).then(function (res) {
+      return res.json().catch(function () { return {}; }).then(function (j) {
+        if (!res.ok) throw { status: res.status, message: (j && j.error && j.error.message) || ("HTTP " + res.status) };
+        return j;
+      });
+    });
   }
   function parseJson(text) {
     var t = String(text || "").trim().replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/, "");
@@ -76,8 +89,8 @@
     json: function (prompt, opts) {
       var useCache = opts && opts.cache;
       if (useCache && cache[prompt]) return Promise.resolve(JSON.parse(cache[prompt]));
-      return client().then(function (c) {
-        return c.messages.create({
+      return Promise.resolve().then(function () {
+        return callClaude({
           model: lsGet(MODEL_STORE) || MODELS[0].id,
           max_tokens: 16000,
           output_config: { effort: "low" },
@@ -143,7 +156,10 @@
       var data; try { data = JSON.parse(r.result); } catch (e) { msg = "El archivo no es válido."; rerender(); return; }
       if (!data || !data.docs) { msg = "Ese no es un archivo de progreso de Trayecto."; rerender(); return; }
       dbPromise.then(function (db) {
-        var paths = Object.keys(data.docs).filter(function (p) { return /^[a-z]+\/[A-Za-z0-9_-]+$/.test(p); });
+        var paths = Object.keys(data.docs).filter(function (p) {
+          var d = data.docs[p];
+          return /^[a-z]+\/[A-Za-z0-9_-]+$/.test(p) && d && typeof d === "object" && !Array.isArray(d);
+        });
         var chunks = [];
         for (var i = 0; i < paths.length; i += 400) chunks.push(paths.slice(i, i + 400));
         return chunks.reduce(function (pr, ch) {
