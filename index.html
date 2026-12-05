@@ -173,6 +173,31 @@ nav.tabs svg { width: 22px; height: 22px; }
 #band .chips span { background: color-mix(in srgb, var(--on-lc) 16%, transparent); border-radius: 999px; padding: 6px 12px; font: 700 14px/1.2 var(--font-display); white-space: nowrap; }
 #band .chips b { font-size: 17px; margin-right: 4px; }
 main { padding-top: 20px; }
+#band.inicio .in { padding-bottom: 56px; }
+.train { position: absolute; bottom: 15px; width: 92px; height: 31px; left: calc(16px + (100% - 32px) * var(--f, 0)); transform: translateX(-82%); z-index: 2; filter: drop-shadow(0 2px 0 rgba(0,0,0,.18)); }
+.train svg { display: block; width: 100%; height: 100%; }
+@media (prefers-reduced-motion: no-preference) { .train { transition: left 1.4s cubic-bezier(.25,.8,.25,1); } .train.go svg { animation: bob .35s ease-in-out 4; } }
+@keyframes bob { 50% { transform: translateY(-1.5px); } }
+#arrive { position: fixed; inset: 0; z-index: 30; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 24px; background: #1F6FEB; color: #fff; text-align: center; overflow: hidden; }
+#arrive[hidden] { display: none; }
+#arrive h2 { font-size: 34px; color: #fff; }
+#arrive p { font-size: 17px; opacity: .92; max-width: 30ch; }
+#arrive .sign { background: #fff; color: #14181F; border-radius: 10px; padding: 8px 16px; font: 800 15px/1.2 var(--font-display); border-bottom: 5px solid #E8A400; }
+#arrive .track { position: relative; width: 100%; max-width: 460px; height: 70px; margin: 10px 0; }
+#arrive .track::after { content: ""; position: absolute; left: -40px; right: -40px; bottom: 6px; height: 8px; border-radius: 4px; background: rgba(255,255,255,.85); }
+#arrive .track .st-end { position: absolute; right: 18%; bottom: 0; width: 22px; height: 22px; border-radius: 50%; background: #E8A400; border: 4px solid #fff; z-index: 1; }
+#arrive .track .big { position: absolute; bottom: 14px; left: calc(82% - 70px); width: 140px; height: 47px; z-index: 2; }
+#arrive .track .big svg { width: 100%; height: 100%; }
+#arrive .btn { background: #fff; color: #1F6FEB; min-width: 200px; }
+#arrive i.cf { position: absolute; top: -12px; width: 9px; height: 14px; border-radius: 2px; }
+@media (prefers-reduced-motion: no-preference) {
+  #arrive .track .big { animation: pullin 2.2s cubic-bezier(.15,.75,.2,1) both; }
+  #arrive .sign, #arrive h2, #arrive p, #arrive .btn { animation: rise .5s ease-out both; animation-delay: 1.7s; }
+  #arrive i.cf { animation: fall 2.6s linear both; }
+}
+@keyframes pullin { from { transform: translateX(-120vw); } to { transform: none; } }
+@keyframes rise { from { opacity: 0; transform: translateY(10px); } }
+@keyframes fall { from { transform: translateY(0) rotate(0); } to { transform: translateY(110vh) rotate(540deg); } }
 nav.tabs a { --tc: var(--muted); }
 nav.tabs a::after { content: ""; position: absolute; top: 0; left: 18%; right: 18%; height: 4px; border-radius: 0 0 4px 4px; background: var(--tc); opacity: .35; }
 nav.tabs a.on::before { display: none; }
@@ -198,6 +223,7 @@ nav.tabs a.on svg { color: var(--tc); stroke-width: 2.4; }
 <div id="gate" hidden></div>
 
 <header id="band"></header>
+<div id="arrive" hidden></div>
 <div id="dock"></div>
 <main id="app" aria-live="polite">
   <p class="muted">Cargando Trayecto…</p>
@@ -1065,7 +1091,8 @@ nav.tabs a.on svg { color: var(--tc); stroke-width: 2.4; }
   var TABLINE = { inicio: "inicio", practicar: "practicar", oido: "oido", conversar: "conversar", repaso: "repaso", progreso: "progreso" };
   function bandHtml(v, sub, h1, extra) {
     var L = LINES[v], keys = ["practicar", "oido", "conversar", "repaso", "progreso"], here = keys.indexOf(v);
-    var dots = ""; for (var i = 0; i < 5; i++) dots += '<i class="' + (i === here || (here < 0 && i === 0) ? "here" : "") + '"></i>';
+    var nd = v === "inicio" ? 4 : 5, dots = "";
+    for (var i = 0; i < nd; i++) dots += '<i class="' + (v !== "inicio" && i === here ? "here" : "") + '"></i>';
     return '<div class="in"><div class="tag"><span class="badge">' + L.b + '</span><span>' + (v === "inicio" ? "Línea Trayecto" : "Línea " + L.b + "\u00a0\u00a0·\u00a0\u00a0" + L.n) + (sub ? '<span class="sub">\u00a0\u00a0·\u00a0\u00a0' + esc(sub) + "</span>" : "") + "</span></div>" + (h1 || "") + (extra || "") + '</div><div class="dots">' + dots + "</div>";
   }
   function inicioBand() {
@@ -1075,7 +1102,22 @@ nav.tabs a.on svg { color: var(--tc); stroke-width: 2.4; }
     var Lh = st.listen || { words: 0, hits: 0 };
     var pctL = Lh.words ? Math.round(100 * Lh.hits / Lh.words) + "%" : "—";
     return bandHtml("inicio", dias[d.getDay()] + " " + d.getDate() + " de " + meses[d.getMonth()], "<h1>Hola, Benjamín</h1>",
-      '<div class="chips"><span><b>' + ((st.streak && st.streak.count) || 0) + "</b>días seguidos</span><span><b>" + esc(p ? p.level : "—") + "</b>nivel</span><span><b>" + pctL + "</b>dictado</span></div>");
+      '<div class="chips"><span><b>' + ((st.streak && st.streak.count) || 0) + "</b>" + (((st.streak && st.streak.count) || 0) === 1 ? "día seguido" : "días seguidos") + "</span><span><b>" + esc(p ? p.level : "—") + "</b>nivel</span><span><b>" + pctL + "</b>dictado</span></div>");
+  }
+  var TRAIN_SVG = '<svg viewBox="0 0 120 40" aria-hidden="true"><path d="M8 6h86c10 0 18 6 22 16l2 6v4H8a4 4 0 0 1-4-4V10a4 4 0 0 1 4-4z" fill="#fff"/><path d="M4 22h114v6H4z" fill="var(--tr,#1F6FEB)"/><rect x="12" y="11" width="14" height="8" rx="2" fill="#1B2A44"/><rect x="31" y="11" width="14" height="8" rx="2" fill="#1B2A44"/><rect x="50" y="11" width="14" height="8" rx="2" fill="#1B2A44"/><rect x="69" y="11" width="14" height="8" rx="2" fill="#1B2A44"/><path d="M90 11h6c5 0 9 3 11 8H90z" fill="#1B2A44"/><circle cx="22" cy="34" r="4.5" fill="#1B2A44"/><circle cx="38" cy="34" r="4.5" fill="#1B2A44"/><circle cx="84" cy="34" r="4.5" fill="#1B2A44"/><circle cx="100" cy="34" r="4.5" fill="#1B2A44"/><circle cx="113" cy="25" r="2" fill="#F2B21B"/></svg>';
+  function trainF() {
+    if (!S.state.placement) return 0;
+    var dd = day(), f = 0;
+    TASKS.forEach(function (t) { f += Math.min(1, dd[t.key] / GOAL[t.key]); });
+    return f / TASKS.length;
+  }
+  function showArrive() {
+    var el = document.getElementById("arrive"); if (!el) return;
+    var st = S.state.streak || {};
+    var cols = ["#E0392B", "#F2A900", "#14995A", "#7A4BD6", "#0B8EA8", "#FFFFFF"], cf = "";
+    for (var i = 0; i < 36; i++) cf += '<i class="cf" style="left:' + ((i * 37) % 100) + '%;background:' + cols[i % cols.length] + ';animation-delay:' + (1.6 + (i % 9) * 0.12).toFixed(2) + 's"></i>';
+    el.innerHTML = cf + '<div class="sign">Estación final\u00a0\u00a0·\u00a0\u00a0Día completo</div><div class="track"><span class="st-end"></span><div class="big">' + TRAIN_SVG + '</div></div><h2>Llegaste a destino</h2><p>Hiciste Gramática, Oído y Conversar. ' + (st.count > 1 ? "Llevas " + st.count + " días seguidos: no cortes la cadena." : "Mañana sigue el recorrido.") + '</p><button class="btn" data-act="arrive-close">Bajarme del tren</button>';
+    el.hidden = false;
   }
   function render() {
     var v = view();
@@ -1090,7 +1132,17 @@ nav.tabs a.on svg { color: var(--tc); stroke-width: 2.4; }
     var tc = document.querySelector('meta[name="theme-color"]'); if (tc) tc.setAttribute("content", L.c);
     var band = document.getElementById("band");
     if (band) {
-      if (v === "inicio") band.innerHTML = inicioBand();
+      band.className = v;
+      if (v === "inicio") {
+        var f1 = trainF(), f0 = S.trainF == null ? f1 : S.trainF;
+        band.innerHTML = inicioBand();
+        var dt = band.querySelector(".dots");
+        if (dt) {
+          dt.insertAdjacentHTML("beforeend", '<div class="train" style="--f:' + f0 + '">' + TRAIN_SVG + "</div>");
+          if (f0 !== f1) { var tr = dt.querySelector(".train"); requestAnimationFrame(function () { requestAnimationFrame(function () { tr.classList.add("go"); tr.style.setProperty("--f", f1); }); }); }
+        }
+        S.trainF = f1;
+      }
       else {
         var eb = app.querySelector(":scope > .eyebrow"), h1 = app.querySelector(":scope > h1");
         var sub = eb ? eb.textContent.split("·").slice(1).join("·").trim() : "";
@@ -1100,6 +1152,12 @@ nav.tabs a.on svg { color: var(--tc); stroke-width: 2.4; }
       }
     }
     syncPlayer();
+    if (S.state.placement && dayPct() >= 100) {
+      var ak = "trayecto-arrive-" + today(), seen = false;
+      try { seen = localStorage.getItem(ak) === "1"; localStorage.setItem(ak, "1"); } catch (er) { seen = S.arrived === today(); }
+      if (!seen && S.arrived !== today()) { S.arrived = today(); showArrive(); }
+      S.arrived = today();
+    }
     if (pasteVal) { var pe = document.getElementById("paste"); if (pe) pe.value = pasteVal; }
     Object.keys(kept).forEach(function (id) { var x = document.getElementById(id); if (x && kept[id]) x.value = kept[id]; });
     if (focusId) { var f = document.getElementById(focusId); if (f) f.focus(); }
@@ -1168,6 +1226,7 @@ nav.tabs a.on svg { color: var(--tc); stroke-width: 2.4; }
       D.checked = true; render();
     }
     else if (act === "next-dict") { var di = document.getElementById("dict-input"); if (di) di.value = ""; S.dict = { line: pickLine(), slow: S.dict.slow, text: "", checked: false }; render(); window.scrollTo(0, 0); }
+    else if (act === "arrive-close") { var ar = document.getElementById("arrive"); if (ar) { ar.hidden = true; ar.innerHTML = ""; } if (view() !== "inicio") location.hash = "#inicio"; }
     else if (act === "scene") { S.scene = k; render(); }
     else if (act === "copy") {
       var src = document.getElementById(el.getAttribute("data-src"));
