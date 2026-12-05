@@ -414,7 +414,29 @@
     "- Solo intervén si no se entiende lo que quise decir, preguntando como lo haría una persona (\"Sorry, do you mean…?\").",
     "- Si una palabra mía llega transcrita de forma extraña, anótala como posible problema de pronunciación.",
     "",
-    "Cuando diga \"finish\", sal del personaje y responde en español con este formato exacto:",
+    "Monólogo de 1 minuto:",
+    "- Si mi mensaje empieza con \"ONE-MINUTE MONOLOGUE\", no es una conversación: es un monólogo. No hagas de personaje ni me hagas preguntas.",
+    "- Responde solo: \"Ready. Your topic: <el tema, en inglés>. Go!\". Después escucha.",
+    "- Si hago una pausa y te toca hablar antes del minuto, responde solo \"Keep going.\" y nada más, para que siga.",
+    "- No tienes reloj, así que mide el minuto por palabras: a mi nivel son unas 100 palabras por minuto. Cuenta todo lo que dije desde tu \"Go!\". Cuando llegue a unas 100 palabras, o si digo \"stop\" o \"finish\", responde \"Time's up!\" y entrega el resumen de inmediato, en español, con este formato exacto:",
+    "",
+    "RESUMEN DE MONÓLOGO",
+    "Tema: <tema>",
+    "Palabras: <número>",
+    "",
+    "LO QUE DIJE",
+    "<todo lo que dije, tal como llegó transcrito, en un solo párrafo>",
+    "",
+    "ASÍ SONARÍA MÁS NATURAL",
+    "<lo mismo que quise decir, corregido y natural, en 3 a 6 frases>",
+    "",
+    "ERRORES",
+    "<máximo 6, con el mismo formato de errores de la conversación>",
+    "",
+    "LO QUE HICISTE BIEN",
+    "- <un punto concreto>",
+    "",
+    "Cuando diga \"finish\" en una conversación, sal del personaje y responde en español con este formato exacto:",
     "",
     "RESUMEN DE CONVERSACIÓN",
     "Escenario: <escenario>",
@@ -433,8 +455,14 @@
     "",
     "Incluye como máximo 8 errores, priorizando los que repetí. Si cometí el mismo error varias veces, ponlo una vez y di cuántas veces ocurrió.",
     "",
-    "En cada error de gramática, el Tema es uno de estos códigos, el que mejor calce (mi app lo usa para mostrarme la guía de ese tema): past-simple, present-perfect, conditionals, prepositions, reported, phrasal, verb-patterns, questions, comparatives, quantifiers. Si ninguno calza, escribe: otro."
+    "En cada error de gramática, el Tema es uno de estos códigos, el que mejor calce (mi app lo usa para mostrarme la guía de ese tema): past-simple, present-perfect, conditionals, prepositions, reported, phrasal, verb-patterns, questions, comparatives, quantifiers. Si ninguno calza, escribe: otro.",
+    "",
+    "(Instrucciones versión 1.2)"
   ].join("\n");
+  var TUTOR_VER = "1.2";
+  function monoText(topic) {
+    return "ONE-MINUTE MONOLOGUE. Topic (in Spanish, translate it for me): " + topic + " I will talk for one minute. Do not answer except \"Keep going.\" until I reach about 100 words, then say \"Time's up!\" and give me the RESUMEN DE MONÓLOGO.";
+  }
 
   function sceneText() {
     var sc = B.scenes[S.scene];
@@ -478,11 +506,24 @@
     var M = S.minuto || {};
     var topic = MIN_TOPICS[(new Date().getDate() + (M.shift || 0)) % MIN_TOPICS.length];
     var past = S.convs.filter(function (c) { return c.scenario === "Audio de 1 minuto" && c.text; });
-    var h = '<div class="card"><h3>Habla 1 minuto, sin guion</h3><p class="muted small">Toca el micrófono del teclado y habla en inglés un minuto sobre el tema, sin preparar nada. Va a salir con errores y está bien: Claude te los marca y quedan en Repaso. Guardados, podrás comparar el primero con el de un mes después. Cuenta como la conversación del día.</p>' +
+    var tUrl = safeTutor(S.state && S.state.tutorUrl);
+    var h = "";
+    if (S.state.tutorVer !== TUTOR_VER) {
+      h += '<div class="note-warn"><strong>Antes de la primera vez</strong><span>Tu tutor de Claude necesita las instrucciones nuevas (versión ' + TUTOR_VER + ') para reconocer el monólogo. Cópialas y pégalas en las instrucciones de tu proyecto "Tutor de inglés", reemplazando las anteriores.</span>' +
+        '<textarea id="tutor-text-m" hidden readonly>' + esc(TUTOR) + '</textarea><button class="btn-primary btn-block" data-act="copy" data-src="tutor-text-m">Copiar instrucciones nuevas</button><button class="btn-soft btn-block" data-act="tutor-ver-ok">Listo, ya las pegué</button></div>';
+    }
+    h += '<div class="card"><h3>Habla 1 minuto, sin guion</h3><p class="muted small">Habla en inglés un minuto sobre el tema, sin preparar nada. Va a salir con errores y está bien: quedan como tarjetas en Repaso y podrás comparar tu primer monólogo con el de un mes después. Cuenta como la conversación del día.</p>' +
       '<div class="note-ok"><strong>Tema de hoy</strong><span>' + esc(topic) + '</span></div><button class="btn-dark" style="min-height:36px;padding:6px 12px;font-size:13px;align-self:flex-start" data-act="min-topic">Otro tema</button>' +
+      '<textarea id="mono-text" hidden readonly>' + esc(monoText(topic)) + '</textarea>' +
+      '<a class="btn btn-primary btn-block" data-act="go-mono" href="' + esc(tUrl || "https://claude.ai/projects") + '" target="_blank" rel="noopener">Copiar tema y abrir Claude</a>' +
+      '<p class="small muted">Pega el texto en un chat nuevo de tu tutor y activa el modo de voz. Claude te dice "Go!" y, si haces una pausa, solo responde "Keep going". Cuando llegas a unas 100 palabras (un minuto) te dice "Time\'s up!" y te da el resumen. Claude no puede cortarte mientras hablas: te avisa en la primera pausa después del minuto.</p>' +
+      '<button class="btn-primary btn-block" data-act="paste-summary">Pegar resumen y guardar</button>' +
+      '<details><summary>Pegarlo a mano</summary><div class="stack"><textarea id="paste" rows="6" placeholder="El texto que empieza con RESUMEN DE MONÓLOGO"></textarea><button class="btn-soft btn-block" data-act="save-summary">Guardar</button></div></details>' +
+      (S.pasteMsg ? '<p class="small muted">' + esc(S.pasteMsg) + "</p>" : "") + "</div>";
+    h += '<details><summary>Escribirlo aquí en vez de usar la voz</summary><div class="stack">' +
       '<label for="min-text">Lo que dijiste</label><textarea id="min-text" data-keep="1" rows="5" maxlength="1500" placeholder="Toca el micrófono del teclado y habla"></textarea>' +
-      (S.sample ? '<button class="btn-primary btn-block" data-act="min-check"' + (M.busy ? " disabled" : "") + ">" + (M.busy ? "Revisando…" : "Revisar con Claude") + "</button>" : '<p class="small muted">Para revisar necesitas tu API key en Ajustes.</p>') +
-      (M.err ? '<p class="small muted">' + esc(M.err) + "</p>" : "") + "</div>";
+      (S.sample ? '<button class="btn-primary btn-block" data-act="min-check"' + (M.busy ? " disabled" : "") + ">" + (M.busy ? "Revisando…" : "Revisar con Claude") + "</button>" : '<p class="small muted">Para revisar aquí necesitas tu API key en Ajustes.</p>') +
+      (M.err ? '<p class="small muted">' + esc(M.err) + "</p>" : "") + "</div></details>";
     var r = M.res;
     if (r) {
       h += '<div class="card"><h3>Así sonaría más natural</h3><p>' + esc(r.better) + "</p>" +
@@ -529,6 +570,7 @@
 
   function saveSummary(txt) {
       var parsed = parseSummary(txt);
+      if (parsed.mono) return saveMono(parsed);
       if (!parsed.items.length) { S.pasteMsg = "No encontré errores en lo copiado. Revisa que hayas copiado el resumen que empieza con \"RESUMEN DE CONVERSACIÓN\"."; render(); return; }
       var scTitle = B.scenes.map(function (x) { return x.title; }).filter(function (t) { return parsed.scenario && parsed.scenario.toLowerCase().indexOf(t.toLowerCase()) >= 0; })[0] || B.scenes[S.scene].title;
       var prevSame = S.convs.filter(function (c) { return c.scenario === scTitle; })[0];
@@ -542,6 +584,29 @@
       var pa = document.getElementById("paste"); if (pa) pa.value = "";
       S.pasteMsg = "Guardé " + parsed.items.length + " errores como tarjetas." + (prevSame ? " La vez anterior en este escenario tuviste " + (prevSame.items || []).length + "." : "");
       render();
+  }
+  function sectionOf(txt, name) {
+    var lines = String(txt).split(/\r?\n/), out = [], on = false;
+    for (var i = 0; i < lines.length; i++) {
+      var L = lines[i].trim();
+      if (on && /^[A-ZÁÉÍÓÚÑ ]{5,}$/.test(L)) break;
+      if (on && L) out.push(L.replace(/^[-•*]\s*/, ""));
+      if (L.toUpperCase() === name) on = true;
+    }
+    return out.join(" ").trim();
+  }
+  function saveMono(parsed) {
+    if (!parsed.said) { S.pasteMsg = "No encontré lo que dijiste. Revisa que hayas copiado todo el resumen, desde \"RESUMEN DE MONÓLOGO\"."; render(); return; }
+    var items = parsed.items.filter(function (it) { return it.said; });
+    var doc = { date: today(), ts: Date.now(), scenario: "Audio de 1 minuto", items: items, text: parsed.said.slice(0, 1500) };
+    S.convs.unshift(doc);
+    if (db) db.collection("convs").add(doc).catch(onDbError);
+    items.forEach(function (it) { putCard(cardFromConv(it)); });
+    day().c++; touchStreak(); saveState();
+    var pa = document.getElementById("paste"); if (pa) pa.value = "";
+    S.minuto = { res: { better: parsed.better.slice(0, 2000), items: items, good: parsed.good.slice(0, 300) }, shift: (S.minuto || {}).shift };
+    S.pasteMsg = "Guardado: " + doc.text.split(/\s+/).length + " palabras y " + items.length + (items.length === 1 ? " error como tarjeta." : " errores como tarjetas.");
+    render();
   }
   function parseSummary(txt) {
     var items = [];
@@ -559,7 +624,9 @@
       if (B.areas[topic] && topic !== "listening") item.area = topic;
       items.push(item);
     });
-    return { scenario: scen.trim().slice(0, 120), items: items.slice(0, 12) };
+    var mono = /RESUMEN DE MON[OÓ]LOGO/i.test(txt);
+    return { scenario: scen.trim().slice(0, 120), items: items.slice(0, 12), mono: mono,
+      said: mono ? sectionOf(txt, "LO QUE DIJE") : "", better: mono ? sectionOf(txt, "ASÍ SONARÍA MÁS NATURAL") : "", good: mono ? sectionOf(txt, "LO QUE HICISTE BIEN") : "" };
   }
 
   // Progreso
@@ -611,7 +678,7 @@
     h += '<div class="card"><h3>Tutor de inglés en Claude</h3>' +
       (tUrl ? '<p class="small muted">El botón de Conversar abre: ' + esc(tUrl) + '</p><button class="btn-dark" data-act="tutor-url-del">Quitar enlace</button>'
         : '<p class="small muted">Pega el enlace de tu proyecto "Tutor de inglés" para que Conversar lo abra directo.</p><input id="tutor-url" type="text" placeholder="https://claude.ai/project/…"><button class="btn-soft btn-block" data-act="tutor-url-save">Guardar enlace</button>') +
-      '<details><summary>Instrucciones para crear el tutor</summary><div class="stack"><p class="muted small">En claude.ai crea un proyecto llamado "Tutor de inglés" y pega esto en sus instrucciones.</p><textarea id="tutor-text" rows="8" readonly>' + esc(TUTOR) + '</textarea><button class="btn-soft btn-block" data-act="copy" data-src="tutor-text">Copiar instrucciones</button></div></details>' +
+      '<details><summary>Instrucciones para crear el tutor</summary><div class="stack"><p class="muted small">Versión ' + TUTOR_VER + '. En claude.ai crea un proyecto llamado "Tutor de inglés" y pega esto en sus instrucciones. Si ya lo tienes, reemplaza las anteriores.</p><textarea id="tutor-text" rows="8" readonly>' + esc(TUTOR) + '</textarea><button class="btn-soft btn-block" data-act="copy" data-src="tutor-text">Copiar instrucciones</button></div></details>' +
       (S.pasteMsg && /enlace/.test(S.pasteMsg) ? '<p class="small muted">' + esc(S.pasteMsg) + "</p>" : "") + "</div>";
     if (S.custom.length) h += '<div class="card"><h3>Ejercicios creados con Claude</h3><p class="small muted">Tienes ' + S.custom.length + ' en tu práctica.</p><button class="btn-dark" data-act="clear-custom">Borrarlos</button></div>';
     return h;
@@ -1169,6 +1236,13 @@
         navigator.clipboard.writeText(src.value).then(function () { done("Copiado"); }, function () { src.focus(); src.select(); done("Texto seleccionado: cópialo"); });
       } catch (err) { src.focus(); src.select(); done("Texto seleccionado: cópialo"); }
     }
+    else if (act === "go-mono") {
+      var mt = document.getElementById("mono-text");
+      try { navigator.clipboard.writeText(mt ? mt.value : "").catch(function () {}); } catch (er) {}
+      el.textContent = "Copiado, abriendo Claude…"; setTimeout(function () { render(); }, 2500);
+      return;
+    }
+    else if (act === "tutor-ver-ok") { S.state.tutorVer = TUTOR_VER; saveState(); render(); }
     else if (act === "go-tutor") {
       var stx = sceneText();
       try { navigator.clipboard.writeText(stx).catch(function () {}); } catch (er) {}
