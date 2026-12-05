@@ -267,7 +267,7 @@ nav.tabs a.on svg { color: var(--tc); stroke-width: 2.4; }
   // ---------- estado ----------
   var S = {
     state: { placement: null, streak: { count: 0, last: null }, listen: { words: 0, hits: 0 } },
-    areas: {}, convs: [], custom: [], mistakes: [], cards: {}, loaded: {}, rev: null, convTab: "tutor", lastSaved: null, phraseMsg: "", repTab: "tarjetas", guide: null, pron: {}, pronBusy: {}, shadowStep: 0, minuto: null, songs: [], curSong: null, ex: null, songMsg: "", copyMsg: "", ytMsg: "", lyric: null,
+    areas: {}, convs: [], custom: [], mistakes: [], cards: {}, loaded: {}, synced: {}, cardQueue: [], again: null, lyricSaved: null, rev: null, convTab: "tutor", lastSaved: null, phraseMsg: "", repTab: "tarjetas", guide: null, pron: {}, pronBusy: {}, shadowStep: 0, minuto: null, songs: [], curSong: null, ex: null, songMsg: "", copyMsg: "", ytMsg: "", lyric: null,
     dbStatus: "loading", sample: null,
     practice: null, test: null, dict: null, scene: 0, genStatus: "", pasteMsg: ""
   };
@@ -289,7 +289,9 @@ nav.tabs a.on svg { color: var(--tc); stroke-width: 2.4; }
   // ---------- guardado ----------
   function saveState() { if (db) db.doc("app/state").set(JSON.parse(JSON.stringify(S.state))).catch(onDbError); }
   function saveArea(id) { if (db) db.doc("areas/" + id).set(areaRec(id)).catch(onDbError); }
-  function onDbError(e) { if (e && e.code === "quota_exceeded") { alertMsg("Se llenó el espacio de la app. Borra ejercicios creados con Claude desde Progreso."); } }
+  var META = { includeMetadataChanges: true };
+  function fromCache(q) { return !!(q && q.metadata && q.metadata.fromCache); }
+  function onDbError(e) { if (e && e.code === "quota_exceeded") { alertMsg("Se llenó el espacio de la app. Borra ejercicios creados con Claude desde Ajustes."); } }
   function alertMsg(m) { S.genStatus = m; render(); }
 
   function touchStreak() {
@@ -308,12 +310,13 @@ nav.tabs a.on svg { color: var(--tc); stroke-width: 2.4; }
     if (d.r == null) d.r = 0;
     return d;
   }
+  // Repaso cuenta solo si hay tarjetas para hoy. Mientras no cargan, se toma como pendiente.
+  function setGoalR() { var d = day(); GOAL.r = S.loaded.cards ? revGoal() : Math.max(1, (d.r || 0) + 1); }
+  function activeTasks() { setGoalR(); return TASKS.filter(function (t) { return GOAL[t.key] > 0; }); }
   function dayPct() {
-    var d = day();
-    GOAL.r = revGoal();
-    var keys = TASKS.map(function (t) { return t.key; }), sum = 0;
-    keys.forEach(function (k) { sum += GOAL[k] ? Math.min(d[k] || 0, GOAL[k]) / GOAL[k] : 1; });
-    return Math.round(100 * sum / keys.length);
+    var d = day(), act = activeTasks(), sum = 0;
+    act.forEach(function (t) { sum += Math.min(d[t.key] || 0, GOAL[t.key]) / GOAL[t.key]; });
+    return Math.round(100 * sum / act.length);
   }
   // ---------- prueba de nivel: versiones y recordatorio ----------
   var RETEST_DAYS = 14;
@@ -353,7 +356,7 @@ nav.tabs a.on svg { color: var(--tc); stroke-width: 2.4; }
     { key: "c", href: "#conversar", name: "Conversar", unit: "resumen" },
     { key: "r", href: "#repaso", name: "Repaso", unit: "tarjetas" }
   ];
-  function nextTask() { var d = day(); GOAL.r = revGoal(); for (var i = 0; i < TASKS.length; i++) { if ((d[TASKS[i].key] || 0) < GOAL[TASKS[i].key]) return TASKS[i]; } return null; }
+  function nextTask() { var d = day(), act = activeTasks(); for (var i = 0; i < act.length; i++) { if ((d[act[i].key] || 0) < GOAL[act[i].key]) return act[i]; } return null; }
   function goalNote(key) {
     var d = day(), n = d[key], g = GOAL[key], t = TASKS.filter(function (x) { return x.key === key; })[0];
     if (n >= g) {
@@ -404,6 +407,14 @@ nav.tabs a.on svg { color: var(--tc); stroke-width: 2.4; }
       var c2 = pool.filter(function (x) { return x.area === id && used2.indexOf(x.p) === -1; });
       if (c2.length) out.splice(Math.floor(Math.random() * (out.length + 1)), 0, shuffleOpts(c2[Math.floor(Math.random() * c2.length)]));
     });
+    // Si faltaron preguntas de temas fuertes, completa con las del resto.
+    guard = 0;
+    while (out.length < n && guard++ < 100) {
+      var used3 = out.map(function (x) { return x.p; });
+      var c3 = pool.filter(function (x) { return ids.indexOf(x.area) >= 0 && used3.indexOf(x.p) === -1; });
+      if (!c3.length) break;
+      out.push(shuffleOpts(c3[Math.floor(Math.random() * c3.length)]));
+    }
     return out;
   }
   function shuffleOpts(x) {
@@ -491,12 +502,12 @@ nav.tabs a.on svg { color: var(--tc); stroke-width: 2.4; }
       var topic = weak.length ? weak.map(function (w) { return areaName(w.id); }).join(" · ") : "Repaso mixto";
       var sc = B.scenes[(new Date().getDate()) % B.scenes.length];
       var dd = day(), pct = dayPct();
-      GOAL.r = revGoal();
+      var actT = activeTasks();
       var subs = { g: esc(topic), d: "Dictado", c: esc(sc.title), r: "Tus errores y frases" };
       var nx = nextTask();
-      var nDoneT = TASKS.filter(function (t) { return (dd[t.key] || 0) >= GOAL[t.key]; }).length;
+      var nDoneT = actT.filter(function (t) { return (dd[t.key] || 0) >= GOAL[t.key]; }).length;
       var nowIdx = nx ? TASKS.indexOf(nx) : TASKS.length;
-      var title = pct >= 100 ? "Llegaste: día completo" : nDoneT === 0 && pct === 0 ? "Tu recorrido de hoy" : "Estación " + (nowIdx + 1) + " de " + TASKS.length;
+      var title = pct >= 100 ? "Llegaste: día completo" : nDoneT === 0 && pct === 0 ? "Tu recorrido de hoy" : "Estación " + (actT.indexOf(nx) + 1) + " de " + actT.length;
       h += '<div class="card"><div class="day-head"><h2>' + title + '</h2><b>' + pct + '%</b></div>' +
         '<div class="route" style="--done:' + Math.round(100 * Math.min(nowIdx, TASKS.length - 0.5) / (TASKS.length - 0.5)) + '%">';
       TASKS.forEach(function (t, i) {
@@ -714,8 +725,8 @@ nav.tabs a.on svg { color: var(--tc); stroke-width: 2.4; }
       '<details><summary>Pegarlo a mano</summary><div class="stack"><textarea id="paste" rows="6" placeholder="El texto que empieza con RESUMEN DE CONVERSACIÓN"></textarea><button class="btn-soft btn-block" data-act="save-summary">Guardar errores</button></div></details>' +
       (S.pasteMsg ? '<p class="small muted">' + esc(S.pasteMsg) + "</p>" : "") + "</div>";
     if (S.lastSaved && S.lastSaved.length) {
-      h += '<div class="card"><h3>Ahora dilas bien, en voz alta</h3><p class="small muted">Una vez cada una. Decir la versión correcta te ayuda a que salga sola la próxima vez. También quedaron como tarjetas en Repaso.</p><div class="stack">' +
-        S.lastSaved.map(function (it) { return '<div class="mistake"><span><b>' + esc(it.correct || it.said) + "</b></span>" + (it.correct ? '<span class="muted small"><s>' + esc(it.said) + "</s></span>" : "") + "</div>"; }).join("") + "</div></div>";
+      h += '<div class="card"><h3>Corrígelas en voz alta</h3><p class="small muted">Lee lo que dijiste, di la versión correcta y recién ahí tócala para comprobar. Después inventa otra frase con la misma estructura. También quedaron como tarjetas en Repaso.</p><div class="stack">' +
+        S.lastSaved.map(function (it) { return '<details class="mistake"><summary><s>' + esc(it.said) + '</s><span class="muted small" style="margin-left:auto;font-weight:400">ver</span></summary><b>' + esc(it.correct) + "</b>" + (it.rule ? '<span class="muted small">' + esc(it.rule) + "</span>" : "") + "</details>"; }).join("") + "</div></div>";
     }
     return h;
   }
@@ -728,7 +739,7 @@ nav.tabs a.on svg { color: var(--tc); stroke-width: 2.4; }
     var h = '<div class="card"><h3>Habla 1 minuto, sin guion</h3><p class="muted small">Toca el micrófono del teclado y habla en inglés un minuto sobre el tema, sin preparar nada. Va a salir con errores y está bien: Claude te los marca y quedan en Repaso. Guardados, podrás comparar el primero con el de un mes después. Cuenta como la conversación del día.</p>' +
       '<div class="note-ok"><strong>Tema de hoy</strong><span>' + esc(topic) + '</span></div><button class="btn-dark" style="min-height:36px;padding:6px 12px;font-size:13px;align-self:flex-start" data-act="min-topic">Otro tema</button>' +
       '<label for="min-text">Lo que dijiste</label><textarea id="min-text" data-keep="1" rows="5" maxlength="1500" placeholder="Toca el micrófono del teclado y habla"></textarea>' +
-      (S.sample ? '<button class="btn-primary btn-block" data-act="min-check"' + (M.busy ? " disabled" : "") + ">" + (M.busy ? "Revisando…" : "Revisar con Claude") + "</button>" : '<p class="small muted">Para revisar necesitas tu API key en Progreso → Ajustes.</p>') +
+      (S.sample ? '<button class="btn-primary btn-block" data-act="min-check"' + (M.busy ? " disabled" : "") + ">" + (M.busy ? "Revisando…" : "Revisar con Claude") + "</button>" : '<p class="small muted">Para revisar necesitas tu API key en Ajustes.</p>') +
       (M.err ? '<p class="small muted">' + esc(M.err) + "</p>" : "") + "</div>";
     var r = M.res;
     if (r) {
@@ -769,7 +780,7 @@ nav.tabs a.on svg { color: var(--tc); stroke-width: 2.4; }
       S.minuto = { res: res, shift: (S.minuto || {}).shift }; render();
     }).catch(function (e) {
       var c = e && e.code;
-      S.minuto = { err: c === "no_key" ? "Falta tu API key de Claude: agrégala en Progreso → Ajustes." : c === "bad_key" ? "La API key no funciona. Revísala en Progreso → Ajustes." : c === "rate_limited" ? "Claude está ocupado. Espera un minuto y vuelve a intentar." : c === "cancelled" ? "" : "No se pudo revisar. Intenta de nuevo.", shift: (S.minuto || {}).shift };
+      S.minuto = { err: c === "no_key" ? "Falta tu API key de Claude: agrégala en Ajustes." : c === "bad_key" ? "La API key no funciona. Revísala en Ajustes." : c === "rate_limited" ? "Claude está ocupado. Espera un minuto y vuelve a intentar." : c === "cancelled" ? "" : "No se pudo revisar. Intenta de nuevo.", shift: (S.minuto || {}).shift };
       render();
     });
   }
@@ -926,7 +937,7 @@ nav.tabs a.on svg { color: var(--tc); stroke-width: 2.4; }
     var L = S.state.inputLog || {}, t = today();
     L[t] = Math.max(0, (L[t] || 0) + n);
     var keys = Object.keys(L).sort(); while (keys.length > 70) delete L[keys.shift()];
-    S.state.inputLog = L; S.lastAdd = n; saveState(); render();
+    S.state.inputLog = L; S.lastAdd = n > 0 ? { n: n, date: t } : null; saveState(); render();
   }
   function listenCard(compact) {
     var m = weekMinutes(), pc = Math.min(100, Math.round(100 * m / LISTEN_GOAL));
@@ -934,7 +945,8 @@ nav.tabs a.on svg { color: var(--tc); stroke-width: 2.4; }
     var h = '<div class="card listen"><div class="day-head"><h3>Inglés escuchado esta semana</h3><b>' + hh(m) + " de " + hh(LISTEN_GOAL) + '</b></div><div class="progress"><i style="width:' + pc + '%"></i></div>' +
       (compact ? "" : '<p class="small muted">Series con subtítulos en inglés, podcasts o canciones en el trayecto. Es lo que más te hace entender inglés rápido. Anota los minutos al terminar.</p>') +
       '<div class="mins"><button class="btn-dark" data-act="mins" data-v="10">+10 min</button><button class="btn-dark" data-act="mins" data-v="20">+20 min</button><button class="btn-dark" data-act="mins" data-v="45">+45 min</button></div>' +
-      (S.lastAdd ? '<button class="link small" data-act="mins" data-v="' + (-S.lastAdd) + '">Deshacer +' + S.lastAdd + " min</button>" : "") + "</div>";
+      (S.lastAdd && S.lastAdd.date === today() ? '<button class="link small" data-act="mins" data-v="' + (-S.lastAdd.n) + '">Deshacer +' + S.lastAdd.n + " min</button>" : "") +
+      (S.lastAdd && S.lastAdd.date === today() && !compact ? '<p class="small muted">¿Te quedó una frase? <a href="#repaso" data-act="phrase-open">Guárdala como tarjeta</a>. Si entiendes menos de la mitad, pon subtítulos en inglés; si entiendes casi todo, sácalos.</p>' : "") + "</div>";
     return h;
   }
 
@@ -943,7 +955,7 @@ nav.tabs a.on svg { color: var(--tc); stroke-width: 2.4; }
   var INTERVALS = [1, 3, 7, 14, 30, 60];
   var REV_GOAL = 10;
   function addDays(n) { var d = new Date(); d.setDate(d.getDate() + n); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
-  function cardId(kind, front, back) { return "k" + pronKey(kind + "|" + front + "|" + back).slice(1); }
+  function cardId(kind, front, back) { return "k" + pronKey(kind + "|" + String(front).split("\n")[0] + "|" + back).slice(1); }
   function cardFromMistake(m) {
     if (m.kind === "d") return m.correct ? { kind: "d", front: "", back: m.correct, why: m.why || "", area: "listening" } : null;
     if (!m.correct) return null;
@@ -954,37 +966,51 @@ nav.tabs a.on svg { color: var(--tc); stroke-width: 2.4; }
   }
   function cardFromConv(it) {
     if (!it || !it.said) return null;
-    if (/pronun/i.test(it.type || "")) return { kind: "p", front: it.said, back: it.rule || "", why: "", area: "" };
+    if (/pronun/i.test(it.type || "")) return it.rule ? { kind: "p", front: it.said, back: it.rule, why: "", area: "" } : null;
     if (!it.correct) return null;
-    if (/vocab/i.test(it.type || "")) return { kind: "f", front: it.said, back: it.correct, why: it.rule || "", area: "" };
     return { kind: "c", front: it.said, back: it.correct, why: it.rule || "", area: it.area || "" };
   }
+  var NEW_PER_DAY = 8;
+  // Máximo 8 tarjetas nuevas por día; las que sobran quedan para los días siguientes.
+  function newSlot() {
+    var k = 1, cnt = function (dt) { return Object.keys(S.cards).filter(function (id) { var c = S.cards[id]; return c.due === dt && !c.step && !c.last; }).length; };
+    while (k < 60 && cnt(addDays(k)) >= NEW_PER_DAY) k++;
+    return addDays(k);
+  }
+  // Solo crea tarjetas cuando ya llegaron las guardadas en tu cuenta, para no pisar su avance.
   function putCard(c, due) {
-    if (!c || !c.back && c.kind !== "p") return null;
+    if (!c || !c.back) return null;
     var id = cardId(c.kind, c.front, c.back);
+    if (!S.synced.cards) { if (!S.cardQueue.some(function (q) { return cardId(q.c.kind, q.c.front, q.c.back) === id; })) S.cardQueue.push({ c: c, due: due }); return id; }
     if (S.cards[id]) return null;
-    var doc = { kind: c.kind, front: String(c.front).slice(0, 400), back: String(c.back).slice(0, 400), why: String(c.why || "").slice(0, 400), area: c.area || "", step: 0, due: due || addDays(1), ts: Date.now() };
+    var doc = { kind: c.kind, front: String(c.front).slice(0, 400), back: String(c.back).slice(0, 400), why: String(c.why || "").slice(0, 400), area: c.area || "", step: 0, due: due || newSlot(), ts: Date.now() };
     S.cards[id] = doc;
     if (db) db.doc("cards/" + id).set(doc).catch(onDbError);
     return id;
   }
   // Pasa a tarjetas los errores que ya tenías, repartidos en varios días para no partir con 50 de golpe.
   function syncCards() {
-    if (!S.loaded.cards || !S.loaded.mistakes || !S.loaded.convs) return;
+    if (!S.synced.cards || !S.synced.mistakes || !S.synced.convs) return;
+    var q = S.cardQueue; S.cardQueue = [];
+    q.forEach(function (x) { putCard(x.c, x.due); });
     var pending = [];
     S.mistakes.slice().reverse().forEach(function (m) { var c = cardFromMistake(m); if (c) pending.push(c); });
     S.convs.slice().reverse().forEach(function (cv) { (cv.items || []).forEach(function (it) { var c = cardFromConv(it); if (c) pending.push(c); }); });
     var fresh = pending.filter(function (c) { return !S.cards[cardId(c.kind, c.front, c.back)]; });
     if (!fresh.length) return;
-    var firstRun = !Object.keys(S.cards).length;
-    fresh.forEach(function (c, i) { putCard(c, firstRun ? addDays(Math.floor(i / 8)) : addDays(1)); });
+    var firstRun = !S.state.cardsMigrated && !Object.keys(S.cards).length;
+    fresh.forEach(function (c, i) { putCard(c, firstRun ? addDays(Math.floor(i / NEW_PER_DAY)) : null); });
+    if (!S.state.cardsMigrated) { S.state.cardsMigrated = true; saveState(); }
     render();
   }
   function dueCards() {
     var t = today();
+    var isNew = function (id) { return !S.cards[id].last ? 1 : 0; };
     return Object.keys(S.cards).filter(function (id) { return S.cards[id].due <= t; })
-      .sort(function (a, b) { return S.cards[a].due < S.cards[b].due ? -1 : S.cards[a].due > S.cards[b].due ? 1 : S.cards[a].ts - S.cards[b].ts; });
+      .sort(function (a, b) { return isNew(a) - isNew(b) || (S.cards[a].due < S.cards[b].due ? -1 : S.cards[a].due > S.cards[b].due ? 1 : S.cards[a].ts - S.cards[b].ts); });
   }
+  // Las que no recordaste vuelven al final de hoy, hasta que te salgan una vez.
+  function againIds() { return S.again && S.again.date === today() ? S.again.ids.filter(function (id) { return S.cards[id]; }) : []; }
   function revGoal() { return Math.min(REV_GOAL, (day().r || 0) + dueCards().length); }
   function gradeCard(id, ok) {
     var c = S.cards[id]; if (!c) return;
@@ -993,6 +1019,9 @@ nav.tabs a.on svg { color: var(--tc); stroke-width: 2.4; }
     c.last = today();
     if (db) db.doc("cards/" + id).set(JSON.parse(JSON.stringify(c))).catch(onDbError);
     var d = day(); d.r = (d.r || 0) + 1;
+    var ag = againIds(); ag = ag.filter(function (x) { return x !== id; });
+    if (!ok) ag.push(id);
+    S.again = { date: today(), ids: ag };
     touchStreak(); saveState();
     S.rev = null; render();
   }
@@ -1009,31 +1038,36 @@ nav.tabs a.on svg { color: var(--tc); stroke-width: 2.4; }
     return '<div class="answer"><span>' + ans + "</span>" + (c.why ? '<span class="muted small">' + esc(c.why) + "</span>" : "") + "</div>";
   }
   function vCards() {
-    var due = dueCards(), d = day(), done = d.r || 0, goal = revGoal();
     var h = "";
+    if (!S.loaded.cards) return '<div class="card"><p class="muted">Cargando tus tarjetas…</p></div>';
+    var due0 = dueCards(), ag = againIds(), d = day(), done = d.r || 0, goal = revGoal();
+    var due = due0.concat(ag.filter(function (x) { return due0.indexOf(x) === -1; }));
     if (!due.length) {
       h += '<div class="card"><h3>' + (done ? "Repaso de hoy listo" : "No tienes tarjetas para hoy") + '</h3><p class="muted">' + (done ? "Repasaste " + done + (done === 1 ? " tarjeta" : " tarjetas") + ". " : "") + 'Mañana vuelven las que tocan. Cada error que cometes se convierte en tarjeta solo.</p></div>';
     } else {
-      var id = S.rev && S.cards[S.rev.id] && S.cards[S.rev.id].due <= today() ? S.rev.id : due[0];
+      var id = S.rev && due.indexOf(S.rev.id) >= 0 ? S.rev.id : due[0];
       if (!S.rev || S.rev.id !== id) S.rev = { id: id, shown: false };
       var c = S.cards[id];
       h += '<div class="day-head"><span class="small muted">Hoy ' + Math.min(done, goal) + " de " + goal + '</span><span class="small muted">' + due.length + (due.length === 1 ? " pendiente" : " pendientes") + "</span></div>" +
         '<div class="progress"><i style="width:' + (goal ? Math.round(100 * Math.min(done, goal) / goal) : 100) + '%"></i></div>';
-      h += '<div class="card flash">' + cardFront(c) + (S.rev.shown ? cardBack(c) : "") + "</div>";
-      if (!S.rev.shown) h += '<button class="btn-primary btn-block" data-act="card-show">Ver respuesta</button><p class="small muted">Primero intenta decirla en voz alta.</p>';
+      var isAgain = ag.indexOf(id) >= 0 && due0.indexOf(id) === -1;
+      h += '<div class="card flash">' + (isAgain ? '<span class="small" style="color:var(--lc-fg,var(--accent-fg))">Otra vez: la fallaste hace un rato</span>' : "") + cardFront(c) +
+        (S.rev.shown ? (S.rev.tried ? '<p class="small muted">Tú pusiste: ' + esc(S.rev.tried) + "</p>" : "") + cardBack(c) : (c.kind !== "p" ? '<input id="card-try" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Escríbela o dila en voz alta">' : "")) + "</div>";
+      if (!S.rev.shown) h += '<button class="btn-primary btn-block" data-act="card-show">Ver respuesta</button><p class="small muted">Sacarla de memoria, aunque te equivoques, es lo que la fija. Escríbela o dila antes de mirar.</p>';
       else h += '<div class="grid2"><button class="btn-dark" data-act="card-grade" data-v="0">No me acordé</button><button class="btn-primary" data-act="card-grade" data-v="1">Me acordé</button></div>' +
-        '<p class="small muted">' + (c.step < INTERVALS.length ? "Si te acordaste vuelve en " + INTERVALS[Math.min(c.step, INTERVALS.length - 1)] + (INTERVALS[Math.min(c.step, INTERVALS.length - 1)] === 1 ? " día" : " días") + "; si no, mañana." : "Ya casi la dominas.") + "</p>";
+        '<p class="small muted">' + (function () { var nx = INTERVALS[Math.min(c.step, INTERVALS.length - 1)]; return nx === 1 ? "Si te acordaste vuelve mañana y luego en 3 días. Si no, la repites al final de hoy." : "Si te acordaste vuelve en " + nx + " días. Si no, la repites al final de hoy y vuelve mañana."; })() + "</p>";
     }
+    if (S.phraseMsg) h += '<p class="small muted">' + esc(S.phraseMsg) + "</p>";
     h += '<details><summary>Agregar una frase útil</summary><div class="stack"><p class="small muted">Una frase que quieras usar: de una serie, una canción o el trabajo.</p>' +
       '<label for="ph-es">Qué quieres decir (en español)</label><input id="ph-es" data-keep="1" maxlength="160" placeholder="Ej: valió la pena">' +
       '<label for="ph-en">Cómo se dice en inglés</label><input id="ph-en" data-keep="1" maxlength="160" placeholder="Ej: it was worth it">' +
-      '<button class="btn-soft btn-block" data-act="phrase-add">Guardar frase</button>' + (S.phraseMsg ? '<p class="small muted">' + esc(S.phraseMsg) + "</p>" : "") + "</div></details>";
+      '<button class="btn-soft btn-block" data-act="phrase-add">Guardar frase</button></div></details>';
     var all = Object.keys(S.cards).map(function (k) { return S.cards[k]; });
     if (all.length) {
       var learned = all.filter(function (c) { return c.step >= 3; }).length;
       h += '<details><summary>Todas tus tarjetas <span class="muted small" style="margin-left:auto;font-weight:400">' + all.length + " · " + learned + " firmes</span></summary><div class=\"stack\">" +
         all.sort(function (a, b) { return b.ts - a.ts; }).slice(0, 60).map(function (c) {
-          return '<div class="mistake"><span class="muted small">' + ({ g: "Gramática", c: "Conversación", d: "Dictado", f: "Frase útil", p: "Pronunciación" }[c.kind] || "") + " · vuelve el " + esc(c.due) + "</span><span>" + (c.kind === "c" || c.kind === "f" ? "<s>" + esc(c.front) + "</s> → " : "") + (c.kind === "g" && c.front.indexOf("___") >= 0 ? fill(c.front.split("\n")[0], c.back) : "<b>" + esc(c.back) + "</b>") + "</span></div>";
+          return '<div class="mistake"><span class="muted small">' + ({ g: "Gramática", c: "Conversación", d: "Dictado", f: "Frase útil", p: "Pronunciación" }[c.kind] || "") + " · vuelve el " + esc(c.due) + "</span><span>" + (c.kind === "c" ? "<s>" + esc(c.front) + "</s> → " : c.kind === "f" ? esc(c.front) + " → " : "") + (c.kind === "g" && c.front.indexOf("___") >= 0 ? fill(c.front.split("\n")[0], c.back) : "<b>" + esc(c.back) + "</b>") + "</span></div>";
         }).join("") + "</div></details>";
     }
     return h;
@@ -1045,7 +1079,7 @@ nav.tabs a.on svg { color: var(--tc); stroke-width: 2.4; }
     m.ts = Date.now(); m.date = today();
     S.mistakes.unshift(m); if (S.mistakes.length > 150) S.mistakes.pop();
     if (db) db.collection("mistakes").add(m).catch(onDbError);
-    if (S.loaded.cards) putCard(cardFromMistake(m));
+    putCard(cardFromMistake(m));
   }
   function guideOrder() {
     var ids = Object.keys(G);
@@ -1192,7 +1226,7 @@ nav.tabs a.on svg { color: var(--tc); stroke-width: 2.4; }
     if (L.busy) return '<p class="small muted">Claude está revisando estos versos…</p>';
     if (L.err) return '<p class="small muted">' + esc(L.err) + "</p>";
     var r = L.res, h = '<div class="explain">';
-    h += (r.lines || []).map(function (x, i) { return '<div class="mistake"><span style="font-weight:600">' + esc(x.en) + "</span><span>" + esc(x.es) + "</span>" + (x.say ? '<span class="small" style="color:var(--accent-fg)">' + esc(x.say) + "</span>" : "") + (x.en && x.es ? '<button class="btn-dark" style="min-height:34px;padding:4px 10px;font-size:13px;align-self:flex-start" data-act="lyric-save" data-v="' + i + '">Guardar como frase útil</button>' : "") + "</div>"; }).join("");
+    h += (r.lines || []).map(function (x, i) { return '<div class="mistake"><span style="font-weight:600">' + esc(x.en) + "</span><span>" + esc(x.es) + "</span>" + (x.say ? '<span class="small" style="color:var(--accent-fg)">' + esc(x.say) + "</span>" : "") + (x.en && x.es ? '<button class="btn-dark" style="min-height:34px;padding:4px 10px;font-size:13px;align-self:flex-start" data-act="lyric-save" data-v="' + i + '"' + (S.lyricSaved && S.lyricSaved[x.en] ? " disabled>Guardada en tus tarjetas" : ">Guardar como frase útil") + "</button>" : "") + "</div>"; }).join("");
     if (r.notes && r.notes.length) h += r.notes.map(function (n) { return '<p class="small">' + esc(n) + "</p>"; }).join("");
     return h + '<button class="btn-dark" style="min-height:36px;padding:6px 12px;font-size:14px;align-self:flex-start" data-act="lyric-close">Cerrar</button></div>';
   }
@@ -1215,7 +1249,7 @@ nav.tabs a.on svg { color: var(--tc); stroke-width: 2.4; }
       render();
     }).catch(function (e) {
       var c = e && e.code;
-      S.lyric = { err: c === "no_key" ? "Falta tu API key de Claude: agrégala en Progreso → Ajustes." : c === "bad_key" ? "La API key no funciona. Revísala en Progreso → Ajustes." : c === "rate_limited" ? "Claude está ocupado. Espera un minuto y vuelve a intentar." : c === "cancelled" ? "" : "No se pudo explicar. Intenta de nuevo." };
+      S.lyric = { err: c === "no_key" ? "Falta tu API key de Claude: agrégala en Ajustes." : c === "bad_key" ? "La API key no funciona. Revísala en Ajustes." : c === "rate_limited" ? "Claude está ocupado. Espera un minuto y vuelve a intentar." : c === "cancelled" ? "" : "No se pudo explicar. Intenta de nuevo." };
       render();
     });
   }
@@ -1254,9 +1288,9 @@ nav.tabs a.on svg { color: var(--tc); stroke-width: 2.4; }
   function trainF() {
     if (!S.state.placement) return 0;
     var dd = day(), f = 0;
-    GOAL.r = revGoal();
-    TASKS.forEach(function (t) { f += GOAL[t.key] ? Math.min(1, (dd[t.key] || 0) / GOAL[t.key]) : 1; });
-    return f / TASKS.length;
+    var act = activeTasks();
+    act.forEach(function (t) { f += Math.min(1, (dd[t.key] || 0) / GOAL[t.key]); });
+    return f / act.length;
   }
   function showArrive() {
     var el = document.getElementById("arrive"); if (!el) return;
@@ -1272,6 +1306,11 @@ nav.tabs a.on svg { color: var(--tc); stroke-width: 2.4; }
     var dictVal = document.getElementById("dict-input"); if (dictVal && S.dict) S.dict.text = dictVal.value;
     var pasteEl = document.getElementById("paste"); var pasteVal = pasteEl ? pasteEl.value : null;
     var kept = {}; document.querySelectorAll("[data-keep]").forEach(function (x) { kept[x.id] = x.value; });
+    var ct0 = document.getElementById("card-try"); if (ct0) kept["card-try"] = ct0.value;
+    var sumTxt = function (d) { var s0 = d.querySelector("summary"); return s0 && s0.firstChild ? s0.firstChild.textContent.trim() : ""; };
+    var openD = (S.openDetails || []).slice(); S.openDetails = null;
+    if (S.lastView === v) app.querySelectorAll("details[open]").forEach(function (d) { openD.push(sumTxt(d)); });
+    S.lastView = v;
     var html = v === "inicio" ? vInicio() : v === "practicar" ? vPracticar() : v === "oido" ? vOido() : v === "conversar" ? vConversar() : v === "progreso" ? vProgreso() : v === "repaso" ? vRepaso() : v === "canciones" ? vCanciones() : v === "ajustes" ? vAjustes() : vPrueba();
     if (v === "oido") html += listenCard(false) + '<a class="task" href="#canciones" style="border-left:6px solid #F2621F"><b class="num" style="background:#F2621F;color:#fff">♪</b><span><strong>Canciones</strong><small>Completa la letra de canciones de la radio</small></span></a>';
     app.innerHTML = html;
@@ -1301,12 +1340,13 @@ nav.tabs a.on svg { color: var(--tc); stroke-width: 2.4; }
       }
     }
     syncPlayer();
-    if (S.state.placement && dayPct() >= 100) {
+    if (S.state.placement && S.loaded.cards && dayPct() >= 100) {
       var ak = "trayecto-arrive-" + today(), seen = false;
       try { seen = localStorage.getItem(ak) === "1"; localStorage.setItem(ak, "1"); } catch (er) { seen = S.arrived === today(); }
       if (!seen && S.arrived !== today()) { S.arrived = today(); showArrive(); }
       S.arrived = today();
     }
+    if (openD.length) app.querySelectorAll("details").forEach(function (d) { if (openD.indexOf(sumTxt(d)) >= 0) d.open = true; });
     if (pasteVal) { var pe = document.getElementById("paste"); if (pe) pe.value = pasteVal; }
     Object.keys(kept).forEach(function (id) { var x = document.getElementById(id); if (x && kept[id]) x.value = kept[id]; });
     if (focusId) { var f = document.getElementById(focusId); if (f) f.focus(); }
@@ -1468,20 +1508,22 @@ nav.tabs a.on svg { color: var(--tc); stroke-width: 2.4; }
     }
     else if (act === "lyric") { explainLyric(); }
     else if (act === "pron") { try { fetchPron(JSON.parse(el.getAttribute("data-v"))); } catch (er) {} }
-    else if (act === "mins") { var mv = +el.getAttribute("data-v"); addMinutes(mv); if (mv < 0) { S.lastAdd = 0; render(); } }
-    else if (act === "card-show") { if (S.rev) S.rev.shown = true; render(); }
+    else if (act === "mins") { var mv = +el.getAttribute("data-v"); addMinutes(mv); }
+    else if (act === "phrase-open") { S.repTab = "tarjetas"; S.guide = null; S.openDetails = ["Agregar una frase útil"]; }
+    else if (act === "card-show") { if (S.rev) { var ct = document.getElementById("card-try"); S.rev.tried = ct ? ct.value.trim().slice(0, 300) : ""; S.rev.shown = true; } render(); }
     else if (act === "card-grade") { if (S.rev) gradeCard(S.rev.id, el.getAttribute("data-v") === "1"); }
     else if (act === "card-say") { var cs = S.rev && S.cards[S.rev.id]; if (cs) speak(cs.back); }
     else if (act === "phrase-add") {
       var pes = (document.getElementById("ph-es").value || "").trim(), pen = (document.getElementById("ph-en").value || "").trim();
       if (!pes || !pen) { S.phraseMsg = "Escribe las dos partes: en español y en inglés."; render(); return; }
-      var pid = putCard({ kind: "f", front: pes, back: pen }, addDays(1));
+      var pid = putCard({ kind: "f", front: pes, back: pen });
       document.getElementById("ph-es").value = ""; document.getElementById("ph-en").value = "";
-      S.phraseMsg = pid ? "Guardada. Te la pregunto mañana." : "Esa frase ya estaba guardada."; render();
+      var pc = pid && S.cards[pid], pd = pc && pc.due;
+      S.phraseMsg = !pid ? "Esa frase ya estaba guardada." : !pd ? "Guardada." : pd === addDays(1) ? "Guardada. Te la pregunto mañana." : "Guardada. Te la pregunto el " + +pd.slice(8) + "/" + +pd.slice(5, 7) + ", porque mañana ya tienes 8 nuevas."; render();
     }
     else if (act === "lyric-save") {
       var li = S.lyric && S.lyric.res && (S.lyric.res.lines || [])[+el.getAttribute("data-v")];
-      if (li) { putCard({ kind: "f", front: li.es, back: li.en }, addDays(1)); el.textContent = "Guardada en tus tarjetas"; el.disabled = true; }
+      if (li) { putCard({ kind: "f", front: li.es, back: li.en }); S.lyricSaved = S.lyricSaved || {}; S.lyricSaved[li.en] = 1; render(); }
     }
     else if (act === "rep-tab") { S.repTab = el.getAttribute("data-v"); S.guide = null; render(); window.scrollTo(0, 0); }
     else if (act === "open-guide") { S.repTab = "guias"; S.guide = el.getAttribute("data-v"); if (location.hash !== "#repaso") location.hash = "#repaso"; render(); window.scrollTo(0, 0); }
@@ -1516,7 +1558,7 @@ nav.tabs a.on svg { color: var(--tc); stroke-width: 2.4; }
       render();
     }).catch(function (e) {
       var c = e && e.code;
-      S.genStatus = c === "no_key" ? "Falta tu API key de Claude: agrégala en Progreso → Ajustes." : c === "bad_key" ? "La API key no funciona. Revísala en Progreso → Ajustes." :
+      S.genStatus = c === "no_key" ? "Falta tu API key de Claude: agrégala en Ajustes." : c === "bad_key" ? "La API key no funciona. Revísala en Ajustes." :
         c === "rate_limited" ? "Claude está ocupado. Espera un minuto antes de intentar de nuevo." :
         c === "cancelled" ? "" : "No se pudieron crear los ejercicios. Intenta de nuevo más tarde.";
       render();
@@ -1536,11 +1578,11 @@ nav.tabs a.on svg { color: var(--tc); stroke-width: 2.4; }
         render();
       }, function () {});
       db.collection("areas").onSnapshot(function (q) { var a = {}; q.docs.forEach(function (d) { a[d.id] = d.data(); }); S.areas = JSON.parse(JSON.stringify(a)); render(); }, function () {});
-      db.collection("convs").orderBy("ts", "desc").limit(40).onSnapshot(function (q) { S.convs = q.docs.map(function (d) { return d.data(); }); S.loaded.convs = true; syncCards(); render(); }, function () {});
+      db.collection("convs").orderBy("ts", "desc").limit(40).onSnapshot(META, function (q) { S.convs = q.docs.map(function (d) { return d.data(); }); S.loaded.convs = true; if (!fromCache(q)) S.synced.convs = true; syncCards(); render(); }, function () {});
       db.collection("pron").limit(500).onSnapshot(function (q) { q.docs.forEach(function (d) { var x = d.data(); try { if (x.t && x.w) S.pron[x.t] = JSON.parse(x.w); } catch (er) {} }); render(); }, function () {});
       db.collection("songs").orderBy("ts", "desc").limit(50).onSnapshot(function (q) { S.songs = q.docs.map(function (d) { var x = JSON.parse(JSON.stringify(d.data())); x._id = d.id; return x; }); render(); }, function () {});
-      db.collection("mistakes").orderBy("ts", "desc").limit(150).onSnapshot(function (q) { S.mistakes = q.docs.map(function (d) { return JSON.parse(JSON.stringify(d.data())); }); S.loaded.mistakes = true; syncCards(); render(); }, function () {});
-      db.collection("cards").limit(2000).onSnapshot(function (q) { var m = {}; q.docs.forEach(function (d) { m[d.id] = JSON.parse(JSON.stringify(d.data())); }); S.cards = m; S.loaded.cards = true; syncCards(); render(); }, function () {});
+      db.collection("mistakes").orderBy("ts", "desc").limit(150).onSnapshot(META, function (q) { S.mistakes = q.docs.map(function (d) { return JSON.parse(JSON.stringify(d.data())); }); S.loaded.mistakes = true; if (!fromCache(q)) S.synced.mistakes = true; syncCards(); render(); }, function () {});
+      db.collection("cards").limit(2000).onSnapshot(META, function (q) { var m = {}; q.docs.forEach(function (d) { m[d.id] = JSON.parse(JSON.stringify(d.data())); }); S.cards = m; S.loaded.cards = true; if (!fromCache(q)) S.synced.cards = true; syncCards(); render(); }, function () {});
       db.collection("custom").limit(400).onSnapshot(function (q) { S.custom = q.docs.map(function (d) { var x = JSON.parse(JSON.stringify(d.data())); x._id = d.id; return x; }); render(); }, function () {});
     });
   } else { S.dbStatus = "off"; render(); }
