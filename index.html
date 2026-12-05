@@ -272,8 +272,8 @@ nav.tabs a.on svg { color: var(--tc); stroke-width: 2.4; }
 
   // ---------- tema ----------
   function applyTheme(t) { document.documentElement.setAttribute("data-app-theme", t); }
-  var theme = "light";
-  try { theme = localStorage.getItem("trayecto-theme") || "light"; } catch (e) {}
+  var theme = "dark";
+  try { theme = localStorage.getItem("trayecto-theme") || "dark"; } catch (e) {}
   applyTheme(theme);
 
   // ---------- guardado ----------
