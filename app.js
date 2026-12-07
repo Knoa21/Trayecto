@@ -15,6 +15,14 @@
   var recent = [];
 
   function num(v) { v = Number(v); return isFinite(v) ? v : 0; }
+  // Busca la letra en LRCLIB, una base de letras pública y gratuita, sin clave.
+  function findLyrics(title, artist) {
+    var u = "https://lrclib.net/api/search?track_name=" + encodeURIComponent(title) + (artist ? "&artist_name=" + encodeURIComponent(artist) : "");
+    return fetch(u).then(function (r) { if (!r.ok) throw new Error("http"); return r.json(); }).then(function (list) {
+      var hit = (list || []).filter(function (x) { return x && x.plainLyrics && !x.instrumental; })[0];
+      return hit ? { text: String(hit.plainLyrics).slice(0, 8000), title: hit.trackName || title, artist: hit.artistName || artist } : null;
+    });
+  }
   // En Android abre directo la app de Claude; si no está instalada, cae a la página web.
   function claudeLink(u) {
     u = u || "https://claude.ai/projects";
@@ -576,6 +584,9 @@
 
   function saveSummary(txt) {
       var parsed = parseSummary(txt);
+      var onMin = S.convTab === "min";
+      if (parsed.mono && !onMin) { S.pasteMsg = "Esto es el resumen de un monólogo de 1 minuto, no de una conversación. No lo guardé aquí: pégalo en la pestaña \"1 minuto solo\"."; render(); return; }
+      if (!parsed.mono && onMin && /RESUMEN DE CONVERSACI[OÓ]N|Escenario:/i.test(txt)) { S.pasteMsg = "Esto es el resumen de una conversación con el tutor, no de un monólogo. No lo guardé aquí: pégalo en la pestaña \"Con el tutor\"."; render(); return; }
       if (parsed.mono) return saveMono(parsed);
       if (!parsed.items.length) { S.pasteMsg = "No encontré errores en lo copiado. Revisa que hayas copiado el resumen que empieza con \"RESUMEN DE CONVERSACIÓN\"."; render(); return; }
       var scTitle = B.scenes.map(function (x) { return x.title; }).filter(function (t) { return parsed.scenario && parsed.scenario.toLowerCase().indexOf(t.toLowerCase()) >= 0; })[0] || B.scenes[S.scene].title;
@@ -996,10 +1007,11 @@
     }
     h += '<details' + (S.songs.length ? "" : " open") + '><summary>Agregar una canción</summary><div class="stack"><p class="muted small">Elige una canción, búscala en Google, copia la letra completa y pégala aquí.</p>' +
       '<label for="song-pick">Elige una canción de la radio</label><select id="song-pick" data-keep="1"><option value="">Elegir…</option>' + SONG_LIST.map(function (x, i) { return '<option value="' + i + '">' + esc(x[0]) + " · " + esc(x[1]) + "</option>"; }).join("") + "</select>" +
-      '<button class="btn-soft btn-block" data-act="song-copy">Copiar para Google</button>' +
-      '<p class="small muted">' + esc(S.copyMsg || "Copia el título con la palabra lyrics, pégalo en Google y copia la letra completa.") + '</p>' +
       '<label for="song-title">Canción</label><input id="song-title" data-keep="1" maxlength="80" placeholder="Ej: Still Into You">' +
       '<label for="song-artist">Artista</label><input id="song-artist" data-keep="1" maxlength="80" placeholder="Ej: Paramore">' +
+      '<button class="btn-primary btn-block" data-act="song-find"' + (S.lyrBusy ? " disabled" : "") + ">" + (S.lyrBusy ? "Buscando…" : "Buscar la letra") + "</button>" +
+      (S.copyMsg ? '<p class="small muted">' + esc(S.copyMsg) + "</p>" : "") +
+      '<details><summary>No la encuentra: buscar en Google</summary><div class="stack"><button class="btn-soft btn-block" data-act="song-copy">Copiar para Google</button><p class="small muted">Elige la canción arriba, copia, pégalo en Google y trae la letra completa.</p></div></details>' +
       '<label for="song-text">Letra completa en inglés</label><textarea id="song-text" data-keep="1" rows="8" maxlength="8000" placeholder="Pega aquí la letra"></textarea>' +
       '<button class="btn-primary btn-block" data-act="song-save">Guardar canción</button>' + (S.songMsg ? '<p class="small muted">' + esc(S.songMsg) + "</p>" : "") + "</div>";
     return h;
@@ -1288,6 +1300,22 @@
     else if (act === "song-copy-yt") {
       var nm = el.getAttribute("data-v");
       try { navigator.clipboard.writeText(nm).then(function () { S.copyMsg = "yt"; render(); setTimeout(function () { S.copyMsg = ""; render(); }, 2000); }, function () {}); } catch (er) {}
+    }
+    else if (act === "song-find") {
+      var stt = (document.getElementById("song-title").value || "").trim(), sar = (document.getElementById("song-artist").value || "").trim();
+      if (!stt) { S.copyMsg = "Escribe el nombre de la canción (o elígela de la lista)."; render(); return; }
+      S.lyrBusy = true; S.copyMsg = ""; render();
+      findLyrics(stt, sar).then(function (r) {
+        S.lyrBusy = false;
+        if (!r) { S.copyMsg = "No encontré esa letra. Revisa el nombre y el artista, o búscala en Google."; render(); return; }
+        render();
+        var te = document.getElementById("song-text"), ti = document.getElementById("song-title"), ar = document.getElementById("song-artist");
+        if (te) te.value = r.text; if (ti && r.title) ti.value = r.title; if (ar && r.artist) ar.value = r.artist;
+        S.copyMsg = "Encontré la letra de " + r.title + " (" + r.artist + "). Revísala abajo y toca Guardar canción."; 
+        var kept = { "song-text": r.text, "song-title": r.title, "song-artist": r.artist };
+        render();
+        Object.keys(kept).forEach(function (k) { var x = document.getElementById(k); if (x && kept[k]) x.value = kept[k]; });
+      }, function () { S.lyrBusy = false; S.copyMsg = "No pude conectarme para buscar la letra. Revisa tu conexión o búscala en Google."; render(); });
     }
     else if (act === "song-copy") {
       var pk = document.getElementById("song-pick"), sx = SONG_LIST[+pk.value];

@@ -4,7 +4,7 @@
 (function () {
   "use strict";
   // Versión de la app: súbela en cada publicación (1.1 → 1.2 para cambios pequeños, 2.0 para cambios grandes).
-  var APP_VERSION = "1.3";
+  var APP_VERSION = "1.4";
   var CFG = window.TRAYECTO_FIREBASE || null;
   var KEY_STORE = "trayecto-api-key", MODEL_STORE = "trayecto-model";
   var MODELS = [
