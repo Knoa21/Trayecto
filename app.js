@@ -15,6 +15,12 @@
   var recent = [];
 
   function num(v) { v = Number(v); return isFinite(v) ? v : 0; }
+  // En Android abre directo la app de Claude; si no está instalada, cae a la página web.
+  function claudeLink(u) {
+    u = u || "https://claude.ai/projects";
+    if (/Android/i.test(navigator.userAgent)) return 'href="' + esc("intent://" + u.replace(/^https:\/\//, "") + "#Intent;scheme=https;package=com.anthropic.claude;S.browser_fallback_url=" + encodeURIComponent(u) + ";end") + '"';
+    return 'href="' + esc(u) + '" target="_blank" rel="noopener"';
+  }
   function safeTutor(u) { return /^https:\/\/claude\.ai\//.test(String(u || "")) ? String(u) : ""; }
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
   function today() { var d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
@@ -489,7 +495,7 @@
     var sc = B.scenes[S.scene], tUrl = safeTutor(S.state && S.state.tutorUrl);
     h += '<div class="card"><label for="scene-pick">Escenario</label><select id="scene-pick" data-act-change="scene">' + B.scenes.map(function (x, k) { return '<option value="' + k + '"' + (k === S.scene ? " selected" : "") + ">" + esc(x.title) + "</option>"; }).join("") + "</select>" +
       '<p class="small muted">' + esc(sc.who) + '</p><textarea id="scene-text" hidden readonly>' + esc(sceneText()) + '</textarea>' +
-      '<a class="btn btn-primary btn-block" data-act="go-tutor" href="' + esc(tUrl || "https://claude.ai/projects") + '" target="_blank" rel="noopener">Copiar escenario y abrir Claude</a>' +
+      '<a class="btn btn-primary btn-block" data-act="go-tutor" ' + claudeLink(tUrl) + '>Copiar escenario y abrir Claude</a>' +
       '<p class="small muted">Pega el texto en un chat nuevo de tu proyecto "Tutor de inglés" y activa el modo de voz. Al final, copia el resumen y vuelve.</p></div>';
     h += '<div class="card"><button class="btn-primary btn-block" data-act="paste-summary">Pegar resumen y guardar</button>' +
       '<details><summary>Pegarlo a mano</summary><div class="stack"><textarea id="paste" rows="6" placeholder="El texto que empieza con RESUMEN DE CONVERSACIÓN"></textarea><button class="btn-soft btn-block" data-act="save-summary">Guardar errores</button></div></details>' +
@@ -515,7 +521,7 @@
     h += '<div class="card"><h3>Habla 1 minuto, sin guion</h3><p class="muted small">Habla en inglés un minuto sobre el tema, sin preparar nada. Va a salir con errores y está bien: quedan como tarjetas en Repaso y podrás comparar tu primer monólogo con el de un mes después. Cuenta como la conversación del día.</p>' +
       '<div class="note-ok"><strong>Tema de hoy</strong><span>' + esc(topic) + '</span></div><button class="btn-dark" style="min-height:36px;padding:6px 12px;font-size:13px;align-self:flex-start" data-act="min-topic">Otro tema</button>' +
       '<textarea id="mono-text" hidden readonly>' + esc(monoText(topic)) + '</textarea>' +
-      '<a class="btn btn-primary btn-block" data-act="go-mono" href="' + esc(tUrl || "https://claude.ai/projects") + '" target="_blank" rel="noopener">Copiar tema y abrir Claude</a>' +
+      '<a class="btn btn-primary btn-block" data-act="go-mono" ' + claudeLink(tUrl) + '>Copiar tema y abrir Claude</a>' +
       '<p class="small muted">Pega el texto en un chat nuevo de tu tutor y activa el modo de voz. Claude te dice "Go!" y, si haces una pausa, solo responde "Keep going". Cuando llegas a unas 100 palabras (un minuto) te dice "Time\'s up!" y te da el resumen. Claude no puede cortarte mientras hablas: te avisa en la primera pausa después del minuto.</p>' +
       '<button class="btn-primary btn-block" data-act="paste-summary">Pegar resumen y guardar</button>' +
       '<details><summary>Pegarlo a mano</summary><div class="stack"><textarea id="paste" rows="6" placeholder="El texto que empieza con RESUMEN DE MONÓLOGO"></textarea><button class="btn-soft btn-block" data-act="save-summary">Guardar</button></div></details>' +
@@ -585,18 +591,25 @@
       S.pasteMsg = "Guardé " + parsed.items.length + " errores como tarjetas." + (prevSame ? " La vez anterior en este escenario tuviste " + (prevSame.items || []).length + "." : "");
       render();
   }
+  // Lo que se copia desde la app de Claude trae Markdown (**negritas**, # títulos) y comillas curvas: se limpian antes de leer.
+  function cleanSummary(txt) {
+    return String(txt || "").replace(/\r/g, "").replace(/[“”«»]/g, '"').replace(/[‘’]/g, "'").replace(/\*\*|__|`/g, "").replace(/^\s*#{1,6}\s*/gm, "").replace(/\s*->\s*/g, " → ");
+  }
+  function plainUp(x) { return String(x).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase(); }
+  var SUM_HEADS = ["RESUMEN DE MONOLOGO", "RESUMEN DE CONVERSACION", "TEMA", "PALABRAS", "LO QUE DIJE", "ASI SONARIA MAS NATURAL", "ERRORES", "LO QUE HICISTE BIEN", "PARA LA PROXIMA"];
+  function headOf(L) { var U = plainUp(L).trim(); for (var i = 0; i < SUM_HEADS.length; i++) { var H = SUM_HEADS[i]; if (U === H || U === H + ":" || U.indexOf(H + ":") === 0) return H; } return ""; }
   function sectionOf(txt, name) {
-    var lines = String(txt).split(/\r?\n/), out = [], on = false;
+    var lines = cleanSummary(txt).split("\n"), out = [], on = false, N = plainUp(name);
     for (var i = 0; i < lines.length; i++) {
-      var L = lines[i].trim();
-      if (on && /^[A-ZÁÉÍÓÚÑ ]{5,}$/.test(L)) break;
+      var L = lines[i].trim(), h = headOf(L);
+      if (on && h) break;
       if (on && L) out.push(L.replace(/^[-•*]\s*/, ""));
-      if (L.toUpperCase() === name) on = true;
+      if (!on && h === N) { on = true; var rest = L.slice(name.length).replace(/^\s*:\s*/, "").trim(); if (rest) out.push(rest); }
     }
     return out.join(" ").trim();
   }
   function saveMono(parsed) {
-    if (!parsed.said) { S.pasteMsg = "No encontré lo que dijiste. Revisa que hayas copiado todo el resumen, desde \"RESUMEN DE MONÓLOGO\"."; render(); return; }
+    if (!parsed.said && !parsed.items.length) { S.pasteMsg = "No encontré lo que dijiste. Revisa que hayas copiado todo el resumen, desde \"RESUMEN DE MONÓLOGO\"."; render(); return; }
     var items = parsed.items.filter(function (it) { return it.said; });
     var doc = { date: today(), ts: Date.now(), scenario: "Audio de 1 minuto", items: items, text: parsed.said.slice(0, 1500) };
     S.convs.unshift(doc);
@@ -609,6 +622,7 @@
     render();
   }
   function parseSummary(txt) {
+    txt = cleanSummary(txt);
     var items = [];
     var scen = (txt.match(/Escenario:\s*(.+)/i) || [])[1] || "";
     txt.split(/\r?\n/).forEach(function (line) {
@@ -624,7 +638,7 @@
       if (B.areas[topic] && topic !== "listening") item.area = topic;
       items.push(item);
     });
-    var mono = /RESUMEN DE MON[OÓ]LOGO/i.test(txt);
+    var mono = /RESUMEN DE MON[OÓ]LOGO|LO QUE DIJE/i.test(txt);
     return { scenario: scen.trim().slice(0, 120), items: items.slice(0, 12), mono: mono,
       said: mono ? sectionOf(txt, "LO QUE DIJE") : "", better: mono ? sectionOf(txt, "ASÍ SONARÍA MÁS NATURAL") : "", good: mono ? sectionOf(txt, "LO QUE HICISTE BIEN") : "" };
   }
