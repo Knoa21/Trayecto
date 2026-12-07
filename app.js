@@ -1043,7 +1043,7 @@
           if (ok) hits++;
           h += esc(pre) + (ok ? '<b class="gap-ok">' + esc(t.slice(pre.length, pre.length + core.length)) + "</b>" : (got ? "<s>" + esc(E.ans[id]) + "</s> " : "") + '<b class="gap-miss">' + esc(t.slice(pre.length, pre.length + core.length)) + "</b>") + esc(post);
         } else {
-          h += esc(pre) + '<input class="gap" id="' + id + '" data-keep="1" autocomplete="off" autocapitalize="off" spellcheck="false" size="' + Math.max(3, core.length) + '" aria-label="Palabra que falta">' + esc(post);
+          h += esc(pre) + '<input class="gap" id="' + id + '" data-keep="1" enterkeyhint="next" autocomplete="off" autocapitalize="off" spellcheck="false" size="' + Math.max(3, core.length) + '" aria-label="Palabra que falta">' + esc(post);
         }
       });
       h += "</span></div>";
@@ -1199,6 +1199,15 @@
   window.addEventListener("hashchange", function () { var v = view(); if (v !== lastView) { window.scrollTo(0, 0); lastView = v; } render(); });
 
   // ---------- acciones ----------
+  // En Canciones, Enter (o "Siguiente" del teclado) salta a la próxima palabra que falta.
+  document.addEventListener("keydown", function (e) {
+    var t = e.target;
+    if (!t || !t.classList || !t.classList.contains("gap") || (e.key !== "Enter" && e.keyCode !== 13)) return;
+    e.preventDefault();
+    var all = Array.prototype.slice.call(document.querySelectorAll("input.gap")), i = all.indexOf(t);
+    var nx = all.slice(i + 1).filter(function (x) { return !x.disabled && !x.readOnly; })[0];
+    if (nx) { nx.focus(); nx.scrollIntoView({ block: "center", behavior: "smooth" }); } else t.blur();
+  });
   document.addEventListener("change", function (e) {
     if (e.target && e.target.id === "scene-pick") { S.scene = +e.target.value || 0; render(); return; }
     if (e.target && e.target.id === "song-pick") {
