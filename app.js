@@ -1193,7 +1193,7 @@
     var want = cur && cur.yt ? cur.yt : "";
     if (dock.getAttribute("data-v") === want) return;
     dock.setAttribute("data-v", want);
-    dock.innerHTML = want ? '<div class="player"><iframe src="https://www.youtube-nocookie.com/embed/' + esc(want) + '?playsinline=1&rel=0" title="Reproductor de la canción" allow="autoplay; encrypted-media" allowfullscreen></iframe></div>' : "";
+    dock.innerHTML = want ? '<div class="player"><iframe src="https://www.youtube.com/embed/' + esc(want) + '?playsinline=1&rel=0" title="Reproductor de la canción" allow="autoplay; encrypted-media" allowfullscreen></iframe></div>' : "";
   }
   var lastView = null;
   window.addEventListener("hashchange", function () { var v = view(); if (v !== lastView) { window.scrollTo(0, 0); lastView = v; } render(); });
