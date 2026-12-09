@@ -23,12 +23,11 @@
       return hit ? { text: String(hit.plainLyrics).slice(0, 8000), title: hit.trackName || title, artist: hit.artistName || artist } : null;
     });
   }
-  // En Android abre la app de Claude.
-  function claudeLink(u) {
-    u = u || "https://claude.ai/projects";
-    // Abre la app como si tocaras su ícono (la app de Claude no recibe enlaces web, por eso antes abría el navegador).
-    if (/Android/i.test(navigator.userAgent)) return 'href="intent:#Intent;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;package=com.anthropic.claude;end"';
-    return 'href="' + esc(u) + '" target="_blank" rel="noopener"';
+  // En Android la app de Claude no se puede abrir desde otra app: ahí el botón solo copia.
+  var ANDROID = /Android/i.test(navigator.userAgent);
+  function claudeBtn(act, what, u) {
+    if (ANDROID) return '<button class="btn btn-primary btn-block" data-act="' + act + '">Copiar ' + what + "</button>";
+    return '<a class="btn btn-primary btn-block" data-act="' + act + '" href="' + esc(u || "https://claude.ai/projects") + '" target="_blank" rel="noopener">Copiar ' + what + " y abrir Claude</a>";
   }
   function safeTutor(u) { return /^https:\/\/claude\.ai\//.test(String(u || "")) ? String(u) : ""; }
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
@@ -504,7 +503,7 @@
     var sc = B.scenes[S.scene], tUrl = safeTutor(S.state && S.state.tutorUrl);
     h += '<div class="card"><label for="scene-pick">Escenario</label><select id="scene-pick" data-act-change="scene">' + B.scenes.map(function (x, k) { return '<option value="' + k + '"' + (k === S.scene ? " selected" : "") + ">" + esc(x.title) + "</option>"; }).join("") + "</select>" +
       '<p class="small muted">' + esc(sc.who) + '</p><textarea id="scene-text" hidden readonly>' + esc(sceneText()) + '</textarea>' +
-      '<a class="btn btn-primary btn-block" data-act="go-tutor" ' + claudeLink(tUrl) + '>Copiar escenario y abrir Claude</a>' +
+      claudeBtn("go-tutor", "escenario", tUrl) +
       '<p class="small muted">Pega el texto en un chat nuevo de tu proyecto "Tutor de inglés" y activa el modo de voz. Al final, copia el resumen y vuelve.</p></div>';
     h += '<div class="card"><button class="btn-primary btn-block" data-act="paste-summary">Pegar resumen y guardar</button>' +
       '<details><summary>Pegarlo a mano</summary><div class="stack"><textarea id="paste" rows="6" placeholder="El texto que empieza con RESUMEN DE CONVERSACIÓN"></textarea><button class="btn-soft btn-block" data-act="save-summary">Guardar errores</button></div></details>' +
@@ -530,7 +529,7 @@
     h += '<div class="card"><h3>Habla 1 minuto, sin guion</h3><p class="muted small">Habla en inglés un minuto sobre el tema, sin preparar nada. Va a salir con errores y está bien: quedan como tarjetas en Repaso y podrás comparar tu primer monólogo con el de un mes después. Cuenta como la conversación del día.</p>' +
       '<div class="note-ok"><strong>Tema de hoy</strong><span>' + esc(topic) + '</span></div><button class="btn-dark" style="min-height:36px;padding:6px 12px;font-size:13px;align-self:flex-start" data-act="min-topic">Otro tema</button>' +
       '<textarea id="mono-text" hidden readonly>' + esc(monoText(topic)) + '</textarea>' +
-      '<a class="btn btn-primary btn-block" data-act="go-mono" ' + claudeLink(tUrl) + '>Copiar tema y abrir Claude</a>' +
+      claudeBtn("go-mono", "tema", tUrl) +
       '<p class="small muted">Pega el texto en un chat nuevo de tu tutor y activa el modo de voz. Claude te dice "Go!" y, si haces una pausa, solo responde "Keep going". Cuando llegas a unas 100 palabras (un minuto) te dice "Time\'s up!" y te da el resumen. Claude no puede cortarte mientras hablas: te avisa en la primera pausa después del minuto.</p>' +
       '<button class="btn-primary btn-block" data-act="paste-summary">Pegar resumen y guardar</button>' +
       '<details><summary>Pegarlo a mano</summary><div class="stack"><textarea id="paste" rows="6" placeholder="El texto que empieza con RESUMEN DE MONÓLOGO"></textarea><button class="btn-soft btn-block" data-act="save-summary">Guardar</button></div></details>' +
@@ -1275,14 +1274,14 @@
     else if (act === "go-mono") {
       var mt = document.getElementById("mono-text");
       try { navigator.clipboard.writeText(mt ? mt.value : "").catch(function () {}); } catch (er) {}
-      el.textContent = "Copiado, abriendo Claude…"; setTimeout(function () { render(); }, 2500);
+      el.textContent = ANDROID ? "Copiado: abre Claude y pégalo" : "Copiado, abriendo Claude…"; setTimeout(function () { render(); }, 3000);
       return;
     }
     else if (act === "tutor-ver-ok") { S.state.tutorVer = TUTOR_VER; saveState(); render(); }
     else if (act === "go-tutor") {
       var stx = sceneText();
       try { navigator.clipboard.writeText(stx).catch(function () {}); } catch (er) {}
-      el.textContent = "Copiado, abriendo Claude…"; setTimeout(function () { render(); }, 2500);
+      el.textContent = ANDROID ? "Copiado: abre Claude y pégalo" : "Copiado, abriendo Claude…"; setTimeout(function () { render(); }, 3000);
       return;
     }
     else if (act === "tutor-url-save") {
