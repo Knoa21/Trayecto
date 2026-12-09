@@ -1,5 +1,5 @@
 // Guarda la app y los audios en el celular para que abra rápido y funcione con mala señal.
-var V = "trayecto-v16";
+var V = "trayecto-v17";
 var CORE = ["./", "index.html", "app.js", "banco.js", "guias.js", "pron.js", "shell.js", "config.js", "manifest.webmanifest", "icons/app-192.png", "icons/app-512.png"];
 self.addEventListener("install", function (e) {
   e.waitUntil(caches.open(V).then(function (c) { return c.addAll(CORE); }).then(function () { return self.skipWaiting(); }));

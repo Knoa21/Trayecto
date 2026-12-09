@@ -23,10 +23,11 @@
       return hit ? { text: String(hit.plainLyrics).slice(0, 8000), title: hit.trackName || title, artist: hit.artistName || artist } : null;
     });
   }
-  // En Android abre directo la app de Claude; si no está instalada, cae a la página web.
+  // En Android abre la app de Claude.
   function claudeLink(u) {
     u = u || "https://claude.ai/projects";
-    if (/Android/i.test(navigator.userAgent)) return 'href="' + esc("intent://" + u.replace(/^https:\/\//, "") + "#Intent;scheme=https;package=com.anthropic.claude;S.browser_fallback_url=" + encodeURIComponent(u) + ";end") + '"';
+    // Abre la app como si tocaras su ícono (la app de Claude no recibe enlaces web, por eso antes abría el navegador).
+    if (/Android/i.test(navigator.userAgent)) return 'href="intent:#Intent;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;package=com.anthropic.claude;end"';
     return 'href="' + esc(u) + '" target="_blank" rel="noopener"';
   }
   function safeTutor(u) { return /^https:\/\/claude\.ai\//.test(String(u || "")) ? String(u) : ""; }
