@@ -698,6 +698,11 @@
   function vAjustes() {
     var h = '<span class="eyebrow">Ajustes</span><h1>Ajustes</h1>';
     if (window.shellSettingsHtml) h += window.shellSettingsHtml();
+    h += '<div class="card"><h3>Videos de YouTube</h3>' + (S.state.ytKey
+        ? '<p class="small muted">Clave guardada. Las canciones buscan su video solas.</p><button class="btn-dark" data-act="yt-key-del">Quitar clave</button>'
+        : '<p class="small muted">Con una clave gratuita de YouTube, cada canción encuentra su video sola. Permite unas 100 búsquedas al día.</p><input id="yt-key" type="text" autocomplete="off" spellcheck="false" placeholder="AIza…"><button class="btn-soft btn-block" data-act="yt-key-save">Guardar clave</button>' +
+          '<details><summary>Cómo sacar la clave (5 minutos)</summary><div class="stack small"><p>1. En el computador entra a console.cloud.google.com con tu cuenta y elige el proyecto <b>trayecto-9f864</b> (el mismo de Firebase).</p><p>2. Busca <b>YouTube Data API v3</b> y toca Habilitar.</p><p>3. Ve a APIs y servicios → Credenciales → Crear credenciales → Clave de API.</p><p>4. En la clave, en Restricciones de aplicaciones elige Sitios web y agrega <b>https://knoa21.github.io/*</b>. En Restricciones de API elige solo YouTube Data API v3. Guarda.</p><p>5. Copia la clave (empieza con AIza) y pégala aquí.</p></div></details>') +
+      (S.ytKeyMsg ? '<p class="small muted">' + esc(S.ytKeyMsg) + "</p>" : "") + "</div>";
     h += '<div class="card"><h3>Apariencia</h3><button class="btn-dark" data-act="theme">' + (theme === "dark" ? "Cambiar a tema claro" : "Cambiar a modo nocturno") + "</button></div>";
     var tUrl = safeTutor(S.state && S.state.tutorUrl);
     h += '<div class="card"><h3>Tutor de inglés en Claude</h3>' +
@@ -1016,6 +1021,48 @@
       '<button class="btn-primary btn-block" data-act="song-save">Guardar canción</button>' + (S.songMsg ? '<p class="small muted">' + esc(S.songMsg) + "</p>" : "") + "</div>";
     return h;
   }
+  // ---------- Video de YouTube: búsqueda automática con la clave gratuita de YouTube ----------
+  var YT_BTN = 'class="btn-dark" style="min-height:36px;padding:6px 12px;font-size:13px;align-self:flex-start"';
+  function ytBlock(song) {
+    var key = S.state && S.state.ytKey, alts = S.ytAlts && S.ytAlts[song._id];
+    var h = "";
+    if (!song.yt && key && !(S.ytTried || {})[song._id]) setTimeout(function () { ytAuto(song._id); }, 0);
+    if (S.ytBusy === song._id) h += '<p class="small muted">Buscando el video…</p>';
+    if (song.yt) h += '<div class="row" style="gap:8px">' + (key ? '<button ' + YT_BTN + ' data-act="song-yt-next">' + (alts && alts.length > 1 ? "No es este: otro video" : "Buscar otro video") + "</button>" : "") + '<button ' + YT_BTN + ' data-act="song-yt-del">Quitar reproductor</button></div>';
+    if (S.ytMsg) h += '<p class="small muted">' + esc(S.ytMsg) + "</p>";
+    var manual = '<label for="yt-link">En YouTube Music toca Compartir, Copiar enlace, y pégalo aquí</label><div class="row" style="flex-wrap:nowrap;gap:8px"><input id="yt-link" data-keep="1" placeholder="music.youtube.com/watch?v=…" autocomplete="off"><button class="btn-soft" style="flex:none" data-act="song-yt">Poner</button></div>';
+    if (!song.yt && !key) h += '<p class="small muted">Para que el video aparezca solo, agrega tu clave de YouTube en Ajustes (es gratis). O pega el enlace:</p>' + manual;
+    else h += '<details><summary>Poner el enlace a mano</summary><div class="stack">' + manual + "</div></details>";
+    return h;
+  }
+  function ytSearch(title, artist) {
+    var u = "https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoEmbeddable=true&videoCategoryId=10&maxResults=5&q=" + encodeURIComponent(title + " " + (artist || "") + " official") + "&key=" + encodeURIComponent(S.state.ytKey);
+    return fetch(u).then(function (r) { return r.json().then(function (j) { if (!r.ok) { var e = new Error("yt"); e.reason = (j && j.error && j.error.errors && j.error.errors[0] && j.error.errors[0].reason) || String(r.status); throw e; } return j; }); })
+      .then(function (j) { return (j.items || []).map(function (x) { return x.id && x.id.videoId; }).filter(function (v) { return /^[A-Za-z0-9_-]{11}$/.test(v || ""); }); });
+  }
+  function setSongYt(sg, vid) {
+    sg.yt = vid;
+    var docu = { title: sg.title, artist: sg.artist || "", text: sg.text, ts: sg.ts || Date.now() }; if (vid) docu.yt = vid;
+    if (db && sg._id.indexOf("local") !== 0) db.doc("songs/" + sg._id).set(docu).catch(onDbError);
+  }
+  function ytAuto(sid, next) {
+    var sg = S.songs.filter(function (x) { return x._id === sid; })[0]; if (!sg || !S.state.ytKey || S.ytBusy) return;
+    S.ytTried = S.ytTried || {}; S.ytTried[sid] = true; S.ytAlts = S.ytAlts || {};
+    var alts = S.ytAlts[sid];
+    if (next && alts && alts.length > 1) { var i = alts.indexOf(sg.yt); setSongYt(sg, alts[(i + 1) % alts.length]); S.ytMsg = ""; render(); return; }
+    S.ytBusy = sid; S.ytMsg = ""; render();
+    ytSearch(sg.title, sg.artist).then(function (ids) {
+      S.ytBusy = null; S.ytAlts[sid] = ids;
+      if (!ids.length) { S.ytMsg = "No encontré un video que se pueda ver aquí. Pega el enlace a mano."; render(); return; }
+      var pick = next && sg.yt ? (ids.filter(function (v) { return v !== sg.yt; })[0] || ids[0]) : ids[0];
+      setSongYt(sg, pick); render();
+    }, function (e) {
+      S.ytBusy = null;
+      var r = e && e.reason;
+      S.ytMsg = r === "quotaExceeded" ? "Se acabaron las búsquedas de YouTube por hoy. Mañana vuelven." : /keyInvalid|badRequest|400|403|forbidden|accessNotConfigured|API_KEY/i.test(r || "") ? "La clave de YouTube no funciona. Revísala en Ajustes." : "No pude buscar el video. Revisa tu conexión.";
+      render();
+    });
+  }
   function vSongEx(song) {
     var E = S.ex;
     if (!E || E.id !== song._id) E = S.ex = { id: song._id, level: (E && E.level) || 2, lines: null, checked: false, ans: {}, sel: [] };
@@ -1025,8 +1072,7 @@
     h += "<h1>" + esc(song.title) + '</h1><span class="muted">' + esc(song.artist || "") + "</span>";
     h += '<div class="card"><p class="muted small">Pon la canción y completa las palabras que faltan mientras la escuchas. Si un verso no lo entiendes, tócalo (hasta 4) y pide que te lo expliquen.</p>' +
       '<div class="grid2"><a class="btn btn-dark" href="https://music.youtube.com/search?q=' + q + '" target="_blank" rel="noopener">YouTube Music</a><button class="btn-dark" data-act="song-copy-yt" data-v="' + esc(song.title + " " + (song.artist || "")) + '">' + (S.copyMsg === "yt" ? "Copiado" : "Copiar nombre") + '</button></div>' +
-      (song.yt ? '<button class="btn-dark" style="min-height:36px;padding:6px 12px;font-size:13px;align-self:flex-start" data-act="song-yt-del">Quitar reproductor</button>' :
-        '<label for="yt-link">Para escucharla aquí: en YouTube Music toca Compartir, Copiar enlace, y pégalo</label><div class="row" style="flex-wrap:nowrap;gap:8px"><input id="yt-link" data-keep="1" placeholder="music.youtube.com/watch?v=…" autocomplete="off"><button class="btn-soft" style="flex:none" data-act="song-yt">Poner</button></div>' + (S.ytMsg ? '<p class="small muted">' + esc(S.ytMsg) + '</p>' : '')) +
+      ytBlock(song) +
       '<div class="grid3">' + [1, 2, 3].map(function (l) { return '<button class="' + (E.level === l ? "btn-primary" : "btn-dark") + '" style="min-height:40px" data-act="song-level" data-k="' + l + '">' + ["", "Fácil", "Medio", "Difícil"][l] + "</button>"; }).join("") + "</div></div>";
     var total = 0, hits = 0, lastSel = E.sel.length ? Math.max.apply(null, E.sel) : -1;
     h += '<div class="card lyrics">';
@@ -1363,11 +1409,17 @@
         if (!m) { S.ytMsg = "No reconocí ese enlace. Debe verse como music.youtube.com/watch?v=…"; render(); return; }
         vid = m[1]; document.getElementById("yt-link").value = "";
       }
-      S.ytMsg = ""; sg.yt = vid;
-      var docu = { title: sg.title, artist: sg.artist || "", text: sg.text, ts: sg.ts || Date.now() }; if (vid) docu.yt = vid;
-      if (db && sid.indexOf("local") !== 0) db.doc("songs/" + sid).set(docu).catch(onDbError);
+      S.ytMsg = ""; setSongYt(sg, vid);
+      if (!vid) { S.ytTried = S.ytTried || {}; S.ytTried[sid] = true; }
       render();
     }
+    else if (act === "song-yt-next") { ytAuto(S.curSong, true); }
+    else if (act === "yt-key-save") {
+      var yk = (document.getElementById("yt-key").value || "").trim();
+      if (!/^AIza[0-9A-Za-z_-]{30,}$/.test(yk)) { S.ytKeyMsg = "Esa clave no parece de Google. Debe empezar con AIza."; render(); return; }
+      S.state.ytKey = yk; saveState(); S.ytKeyMsg = "Guardada. Abre una canción y el video aparece solo."; S.ytTried = {}; render();
+    }
+    else if (act === "yt-key-del") { delete S.state.ytKey; saveState(); S.ytKeyMsg = ""; render(); }
     else if (act === "song-del") {
       var id = S.curSong; S.songs = S.songs.filter(function (x) { return x._id !== id; }); S.curSong = null; S.ex = null;
       if (db && id.indexOf("local") !== 0) db.doc("songs/" + id).delete().catch(function () {});
